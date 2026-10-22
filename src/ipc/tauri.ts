@@ -118,6 +118,9 @@ export const api = {
   openDefaultAppsSettings: () => invoke<void>("open_default_apps_settings"),
   onOsOpenFile: (handler: (path: string) => void): Promise<UnlistenFn> =>
     listen<string>("os-open-file", (e) => handler(e.payload)),
+  /** 托盘菜单「退出」：前端落盘未保存内容后销毁窗口（Rust 侧 3 秒兜底强退） */
+  onTrayQuit: (handler: () => void): Promise<UnlistenFn> =>
+    listen("tray-quit", () => handler()),
 
   // ---- 事件 ----
   onVaultChanged: (handler: (payload: VaultChangedPayload) => void): Promise<UnlistenFn> =>

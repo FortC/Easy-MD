@@ -113,9 +113,12 @@ export interface AppSettings {
   log_template_name: string;
   /** 外部文件（右键/双击打开）默认处理方式：ask = 每次询问 | vault | temp */
   os_open_mode: OsOpenMode;
+  /** 窗口关闭行为：ask = 每次询问 | tray = 最小化到托盘 | exit = 退出程序 */
+  close_action: CloseAction;
 }
 
 export type OsOpenMode = "ask" | "vault" | "temp";
+export type CloseAction = "ask" | "tray" | "exit";
 
 export const defaultSettings = (): AppSettings => ({
   theme: "dark",
@@ -140,6 +143,7 @@ export const defaultSettings = (): AppSettings => ({
   log_templates_dir: "log-templates",
   log_template_name: "",
   os_open_mode: "ask",
+  close_action: "ask",
 });
 
 /** vault-changed 事件载荷 */

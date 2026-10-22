@@ -344,6 +344,10 @@ const dict: Record<string, [string, string]> = {
   "st.osAsk": ["每次询问", "Ask every time"],
   "st.osVault": ["默认以知识库打开", "Open as vault by default"],
   "st.osTemp": ["默认临时打开", "Open as temp by default"],
+  "st.closeAction": ["关闭窗口时", "When closing the window"],
+  "st.closeAsk": ["每次询问", "Ask every time"],
+  "st.closeTray": ["最小化到托盘", "Minimize to tray"],
+  "st.closeExit": ["退出程序", "Quit the app"],
   "st.opFail": ["操作失败", "Operation failed"],
   "st.snippetDir": ["CSS 片段存放于：", "CSS snippets folder:"],
   "st.addSnippet": ["添加片段", "Add snippet"],
@@ -479,6 +483,7 @@ const dict: Record<string, [string, string]> = {
   "sb.backlinks": ["{n} 个反链", "{n} backlinks"],
   "sb.words": ["{n} 字", "{n} words"],
   "sb.syncFail": ["同步失败", "Sync failed"],
+  "sb.saveFail": ["保存失败，正在重试", "Save failed, retrying"],
   "sb.source": ["源码", "Source"],
   "sb.split": ["分屏", "Split"],
   "sb.preview": ["预览", "Preview"],
@@ -553,6 +558,14 @@ const dict: Record<string, [string, string]> = {
   "oc.vaultDesc": ["文件所在目录将作为知识库，可直接编辑、建立双链", "The file's folder becomes the vault — edit and link freely"],
   "oc.temp": ["临时文件打开", "Open as temp file"],
   "oc.tempDesc": ["拷贝到临时目录查看，不影响原文件", "Copy to a temp folder — original stays untouched"],
+
+  // ---- 关闭窗口确认弹窗 ----
+  "cc.title": ["要退出程序，还是驻留托盘？", "Quit the app, or keep it in the tray?"],
+  "cc.tray": ["最小化到托盘", "Minimize to tray"],
+  "cc.trayDesc": ["窗口隐藏到系统托盘，程序继续运行，左键托盘图标恢复", "Hide to the system tray — click the tray icon to restore"],
+  "cc.exit": ["退出程序", "Quit EasyMD"],
+  "cc.exitDesc": ["关闭窗口并结束程序", "Close the window and exit the app"],
+  "cc.remember": ["记住此选择，以后不再询问", "Remember my choice and don't ask again"],
 };
 
 export const locale = ref<Lang>("zh");

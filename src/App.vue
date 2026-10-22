@@ -63,6 +63,59 @@
       </div>
     </div>
   </transition>
+
+  <!-- 关闭窗口确认弹窗：退出程序 / 最小化到托盘（可记住选择） -->
+  <transition name="emd-fade">
+    <div v-if="closeChoice.visible" class="emd-modal-bg" @click.self="closeChoice.visible = false">
+      <div class="emd-modal oc-modal">
+        <div class="oc-header">
+          <svg viewBox="0 0 48 48" width="40" height="40" class="oc-logo">
+            <rect x="4" y="4" width="40" height="40" rx="10" fill="var(--interactive-accent)" />
+            <path d="M17 14h4v20h-4zM17 14h14v4H17zM17 23h11v4H17zM17 30h14v4H17z" fill="#fff" />
+          </svg>
+          <div class="oc-header-text">
+            <div class="oc-title">EasyMD</div>
+            <div class="oc-subtitle">{{ t("cc.title") }}</div>
+          </div>
+        </div>
+
+        <div class="oc-cards">
+          <button class="oc-card" @click="doClose('tray')">
+            <div class="oc-card-icon">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M3 15h18" />
+              </svg>
+            </div>
+            <div class="oc-card-body">
+              <div class="oc-card-title">{{ t("cc.tray") }}</div>
+              <div class="oc-card-desc">{{ t("cc.trayDesc") }}</div>
+            </div>
+          </button>
+
+          <button class="oc-card oc-card-temp" @click="doClose('exit')">
+            <div class="oc-card-icon">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2v10" />
+                <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+              </svg>
+            </div>
+            <div class="oc-card-body">
+              <div class="oc-card-title">{{ t("cc.exit") }}</div>
+              <div class="oc-card-desc">{{ t("cc.exitDesc") }}</div>
+            </div>
+          </button>
+        </div>
+
+        <label class="oc-remember">
+          <input type="checkbox" v-model="closeChoice.remember" />
+          {{ t("cc.remember") }}
+        </label>
+
+        <button class="oc-cancel" @click="closeChoice.visible = false">{{ t("c.cancel") }}</button>
+      </div>
+    </div>
+  </transition>
 </template>
 
 <script setup lang="ts">
@@ -151,6 +204,12 @@ const openChoice = ref<{
   fileName: string;
   remember: boolean;
 }>({ visible: false, path: "", fileName: "", remember: false });
+
+/** 关闭确认弹窗状态 */
+const closeChoice = ref<{ visible: boolean; remember: boolean }>({
+  visible: false,
+  remember: false,
+});
 
 /** 打开磁盘上的 md/canvas：已设默认方式直接执行，否则显示选择弹窗 */
 function openOsFile(abs: string) {
@@ -242,28 +301,82 @@ function onKeydown(e: KeyboardEvent) {
 onMounted(() => window.addEventListener("keydown", onKeydown));
 onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
-// 关窗前把未保存内容落盘（编辑器自动保存有 400ms 防抖窗口，直接关窗会丢最后的输入）。
-// 注意：preventDefault 之后必须自行 destroy，任何一步失败都要兜底销毁窗口，否则关不掉。
+// 关窗前把未保存内容落盘（编辑器自动保存有 400ms 防抖窗口，直接关窗会丢最后的输入），
+// 再按关闭行为路由：已设默认（退出 / 入托盘）直接执行，否则弹确认框。
+// 注意：preventDefault 之后必须自行 destroy / hide，任何一步失败都要兜底，否则关不掉。
 let unlistenClose: (() => void) | null = null;
 onMounted(async () => {
   const win = getCurrentWindow();
   unlistenClose = await win.onCloseRequested(async (ev) => {
+    ev.preventDefault();
     if (editor.isDirty) {
-      ev.preventDefault();
       try {
         await editor.save();
       } catch (e) {
         console.error("关窗前保存失败：", e);
       }
+    }
+    const action = settings.data.close_action;
+    if (action === "exit") {
+      await destroyWin();
+    } else if (action === "tray") {
       try {
-        await win.destroy();
+        await win.hide();
       } catch (e) {
-        console.error("窗口销毁失败：", e);
+        console.error("隐藏窗口失败：", e);
+        await destroyWin();
       }
+    } else {
+      closeChoice.value = { visible: true, remember: false };
     }
   });
 });
 onUnmounted(() => unlistenClose?.());
+
+// 托盘菜单「退出」：先落盘未保存内容再退出（与关窗保护一致）
+let unlistenTrayQuit: (() => void) | null = null;
+onMounted(async () => {
+  unlistenTrayQuit = await api.onTrayQuit(async () => {
+    if (editor.isDirty) {
+      try {
+        await editor.save();
+      } catch (e) {
+        console.error("退出前保存失败：", e);
+      }
+    }
+    await destroyWin();
+  });
+});
+onUnmounted(() => unlistenTrayQuit?.());
+
+async function destroyWin() {
+  const win = getCurrentWindow();
+  try {
+    await win.destroy();
+  } catch (e) {
+    console.error("窗口销毁失败：", e);
+  }
+}
+
+/** 关闭确认弹窗：用户选择后执行（remember = 记住为默认） */
+async function doClose(action: "tray" | "exit") {
+  const remember = closeChoice.value.remember;
+  closeChoice.value.visible = false;
+  if (remember) {
+    settings.data.close_action = action;
+    await settings.persist();
+  }
+  if (action === "exit") {
+    await destroyWin();
+  } else {
+    try {
+      await getCurrentWindow().hide();
+    } catch (e) {
+      console.error("隐藏窗口失败：", e);
+      await destroyWin();
+    }
+  }
+}
 
 /** 应用启用的 CSS 片段（配置目录 snippets/*.css → 注入 <style>） */
 async function applyCssSnippets() {

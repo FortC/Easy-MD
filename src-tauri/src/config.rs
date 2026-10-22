@@ -42,6 +42,8 @@ pub struct AppSettings {
     pub log_template_name: String,
     /// 外部文件（右键/双击打开）默认处理方式：ask = 每次询问 | vault | temp
     pub os_open_mode: String,
+    /// 窗口关闭行为：ask = 每次询问 | tray = 最小化到托盘 | exit = 退出程序
+    pub close_action: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -110,6 +112,7 @@ impl Default for AppSettings {
             log_templates_dir: "log-templates".into(),
             log_template_name: String::new(),
             os_open_mode: "ask".into(),
+            close_action: "ask".into(),
         }
     }
 }

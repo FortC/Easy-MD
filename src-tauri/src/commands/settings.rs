@@ -18,6 +18,8 @@ pub fn get_settings(app: AppHandle) -> AppSettings {
 #[tauri::command]
 pub fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
     crate::config::save_settings(&app, &settings);
+    // 托盘菜单文案跟随语言，设置变更后重建
+    crate::tray::refresh_menu(&app);
     Ok(())
 }
 

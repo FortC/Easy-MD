@@ -94,6 +94,14 @@
               <option value="temp">{{ t("st.osTemp") }}</option>
             </select>
           </div>
+          <div class="st-row">
+            <label>{{ t("st.closeAction") }}</label>
+            <select v-model="settings.data.close_action" class="st-select" @change="persist">
+              <option value="ask">{{ t("st.closeAsk") }}</option>
+              <option value="tray">{{ t("st.closeTray") }}</option>
+              <option value="exit">{{ t("st.closeExit") }}</option>
+            </select>
+          </div>
           <div class="st-row st-actions-row">
             <label>{{ t("st.ctx") }}</label>
             <button class="emd-btn" @click="regMenu(true)">

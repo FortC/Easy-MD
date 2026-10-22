@@ -6,6 +6,7 @@ mod config;
 mod index;
 mod mcp;
 mod state;
+mod tray;
 
 use std::path::{Component, Path, PathBuf};
 use tauri::Manager;
@@ -16,6 +17,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             use tauri::Emitter;
             if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
@@ -32,6 +34,8 @@ pub fn run() {
             serve_asset(ctx.app_handle(), &request.uri().to_string())
         })
         .setup(|app| {
+            // 系统托盘：驻留图标 + 打开/退出菜单
+            tray::setup(app)?;
             // 捕获启动参数中的文件路径（右键"用 EasyMD 打开"）
             let st = app.state::<state::AppState>();
             if let Some(file) = std::env::args().skip(1).rev().find(|a| {
