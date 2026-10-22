@@ -8,6 +8,9 @@
       <span v-else-if="sync.lastError" class="sb-item sb-sync-err" :title="sync.lastError">
         <Icon name="alert-triangle" :size="12" /> {{ t("sb.syncFail") }}
       </span>
+      <span v-if="editor.saveError" class="sb-item sb-save-err" :title="editor.saveError">
+        <Icon name="alert-triangle" :size="12" /> {{ t("sb.saveFail") }}
+      </span>
       <span v-if="editor.saving" class="sb-item">{{ t("sb.saving") }}</span>
       <span v-else-if="editor.isDirty" class="sb-item">{{ t("sb.unsaved") }}</span>
     </div>
@@ -176,6 +179,10 @@ onMounted(async () => {
   color: var(--text-accent);
 }
 .sb-sync-err {
+  color: var(--text-error);
+  cursor: help;
+}
+.sb-save-err {
   color: var(--text-error);
   cursor: help;
 }

@@ -11,6 +11,9 @@ export const useEditorStore = defineStore("editor", {
     savedContent: "",
     mode: "split" as EditMode,
     saving: false,
+    /** 保存失败原因（状态栏红字提示，成功后清除；期间 5 秒自动重试） */
+    saveError: null as string | null,
+    _retryTimer: null as ReturnType<typeof setTimeout> | null,
     /** 每次打开笔记递增，供编辑器组件感知"切换文件" */
     openToken: 0,
     /** 保存后跳转目标：打开后定位到某行/锚点 */
@@ -67,13 +70,30 @@ export const useEditorStore = defineStore("editor", {
     },
     async save() {
       if (!this.activePath || this.content === this.savedContent) return;
+      // 用写入时刻的快照落盘：await 期间若继续输入，不能把尚未写盘的新内容
+      // 标记为已保存——否则下一个防抖保存会因“无变化”跳过写盘，静默丢字
+      const snap = this.content;
       this.saving = true;
       try {
-        await api.writeTextFile(this.activePath, this.content);
-        this.savedContent = this.content;
+        await api.writeTextFile(this.activePath, snap);
+        this.saveError = null;
+        // 仅当内容未再变化时才标记已保存；变化部分交给下一个防抖保存
+        if (this.content === snap) this.savedContent = snap;
+      } catch (e) {
+        this.saveError = String(e);
+        console.error("保存失败：", e);
+        this.scheduleRetry();
       } finally {
         this.saving = false;
       }
+    },
+    /** 保存失败自愈：文件被杀毒/同步盘短暂锁住时 5 秒后重试（干净状态自动停止） */
+    scheduleRetry() {
+      if (this._retryTimer) clearTimeout(this._retryTimer);
+      this._retryTimer = setTimeout(() => {
+        this._retryTimer = null;
+        this.save();
+      }, 5000);
     },
     cycleMode() {
       const order: EditMode[] = ["source", "split", "preview"];
@@ -85,9 +105,11 @@ export const useEditorStore = defineStore("editor", {
     },
     reset() {
       if (this._saveTimer) clearTimeout(this._saveTimer);
+      if (this._retryTimer) clearTimeout(this._retryTimer);
       this.activePath = "";
       this.content = "";
       this.savedContent = "";
+      this.saveError = null;
       this.pendingJump = null;
       this.openToken++;
     },
