@@ -62,19 +62,31 @@ EasyMD 是一款桌面端 Markdown 知识库：一个本地文件夹就是一个
 |---|---|
 | `Ctrl+E` | 循环切换编辑模式（源码 → 分屏 → 阅读） |
 | `Ctrl+P` | 快速打开（文件名 / 别名搜索） |
-| `Ctrl+Shift+F` | 全文搜索 |
+| `Ctrl+Shift+P` / `F1` | 命令面板（快捷执行全部操作） |
+| `Ctrl+Shift+F` | 全库全文搜索 |
+| `Ctrl+F` / `Ctrl+H` | 文档内查找 / 替换（支持正则、大小写、全字匹配） |
+| `Ctrl+Shift+G` | 跳转到指定行（支持 `行:列`） |
+| `Ctrl+Tab` / `Ctrl+W` / `Ctrl+Shift+T` | 切换标签页 / 关闭标签 / 恢复已关闭标签 |
 | `Ctrl+N` | 新建笔记（可选模板） |
 | `Ctrl+D` | 打开 / 创建今日笔记 |
 | `Ctrl+G` | 图谱视图 |
+| `Ctrl+\` / `Ctrl+Shift+R` / `F11` | 切换左侧栏 / 右侧栏 / 专注模式 |
+| `Alt+Z` | 切换自动换行 |
+| `Alt+↑/↓` / `Ctrl+Shift+D` / `Ctrl+Shift+K` | 上下移动行 / 复制行 / 删除行 |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` / `Ctrl+滚轮` | 放大 / 缩小 / 重置编辑区字号 |
 | `Ctrl+,` | 设置 |
-| `Ctrl+S` | 立即保存（编辑器本身 400ms 防抖自动保存） |
+| `Ctrl+S` / `Ctrl+Shift+S` | 保存当前标签 / 保存全部标签（默认 400ms 防抖自动保存） |
 
-### 快速上手
+### 安装
 
 1. 确保系统有 WebView2 运行时（Windows 10/11 一般自带）。
-2. 下载 [Releases](https://github.com/FortC/Easy-MD/releases) 中的安装包或绿色版单文件 exe。
-3. 首次启动选择「打开知识库文件夹」，指向任意一个存放 md 文件的目录即可。
-4. 想先看看效果？本仓库自带一个演示库 [docs/demo-vault](docs/demo-vault)，用 EasyMD 打开这个文件夹就能体验全部功能。
+2. 前往 [Releases](https://github.com/FortC/Easy-MD/releases) 或 [个人主页作品集](https://www.clblog.online/works/) 下载最新 NSIS 安装包（`EasyMD_0.5.0_x64-setup.exe`，免管理员权限）或绿色版单文件 `EasyMD.exe`。
+
+### 使用
+
+1. 首次启动选择「打开知识库文件夹」指向存放 `.md` 文件的目录，或直接点「打开单个文件」即开即写（支持 `.md` / `.txt` / `.json` / `.yaml` 等常见文本与代码文件）。
+2. 想先看看效果？本仓库自带一个演示库 [docs/demo-vault](docs/demo-vault)，用 EasyMD 打开这个文件夹就能体验全部功能。
+3. 常用高频入口：`Ctrl+P` 快速打开、`Ctrl+Shift+P` / `F1` 命令面板、`Ctrl+F` / `Ctrl+H` 文档内查找替换、`F11` 专注模式。
 
 ### 开发
 
@@ -89,7 +101,7 @@ npm run tauri build  # 打包
 打包产物：
 
 - 独立绿色版：`src-tauri/target/release/EasyMD.exe`（单文件直接运行）
-- NSIS 安装包：`src-tauri/target/release/bundle/nsis/EasyMD_0.1.0_x64-setup.exe`（中文向导、免管理员安装）
+- NSIS 安装包：`src-tauri/target/release/bundle/nsis/EasyMD_0.5.0_x64-setup.exe`（中文向导、免管理员安装）
 
 ### 架构速览
 
@@ -183,7 +195,7 @@ Requires Node 18+ and Rust stable (MSVC toolchain).
 Build artifacts:
 
 - Portable exe: `src-tauri/target/release/EasyMD.exe` (single file, runs as-is)
-- NSIS installer: `src-tauri/target/release/bundle/nsis/EasyMD_0.1.0_x64-setup.exe`
+- NSIS installer: `src-tauri/target/release/bundle/nsis/EasyMD_0.5.0_x64-setup.exe`
 
 ### Architecture
 

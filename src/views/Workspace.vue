@@ -2,11 +2,11 @@
   <div class="workspace">
     <TitleBar />
     <div class="ws-middle">
-      <Ribbon />
+      <Ribbon v-if="!ui.focusMode" />
 
-      <!-- 左侧栏（图谱/日历为全屏独立视图，不带左侧栏） -->
+      <!-- 左侧栏（图谱/日历/专注模式不显示左侧栏） -->
       <transition name="emd-side-l">
-        <div v-if="ui.leftVisible && !fullView" class="ws-left" :style="{ width: leftW + 'px' }">
+        <div v-if="ui.leftVisible && !fullView && !ui.focusMode" class="ws-left" :style="{ width: leftW + 'px' }">
           <transition name="emd-pane" mode="out-in">
             <FileExplorer v-if="ui.leftTab === 'notes'" />
             <JotPanel v-else-if="ui.leftTab === 'jots'" />
@@ -28,9 +28,9 @@
           </div>
         </transition>
 
-        <!-- 右侧栏收起后的展开手柄 -->
+        <!-- 右侧栏收起后的展开手柄（专注模式下不显示） -->
         <button
-          v-if="!ui.rightVisible"
+          v-if="!ui.rightVisible && !ui.focusMode && ui.view === 'editor'"
           class="ws-right-expand"
           :title="t('ws.expand')"
           @click="ui.rightVisible = true"
@@ -42,16 +42,20 @@
 
       <!-- 右侧栏（可折叠） -->
       <transition name="emd-side-r">
-        <div v-if="ui.rightVisible && ui.view === 'editor'" class="ws-right" :style="{ width: rightW + 'px' }">
+        <div
+          v-if="ui.rightVisible && !ui.focusMode && ui.view === 'editor'"
+          class="ws-right"
+          :style="{ width: rightW + 'px' }"
+        >
           <div class="ws-right-tabs">
             <button
-              v-for="t in rightTabs"
-              :key="t.key"
+              v-for="rt in rightTabs"
+              :key="rt.key"
               class="rt-btn"
-              :class="{ 'is-active': ui.rightTab === t.key }"
-              @click="ui.rightTab = t.key"
+              :class="{ 'is-active': ui.rightTab === rt.key }"
+              @click="ui.rightTab = rt.key"
             >
-              {{ t.label }}
+              {{ rt.label }}
             </button>
             <button class="rt-collapse" :title="t('ws.collapse')" @click="ui.rightVisible = false">
               <Icon name="x" :size="13" />
@@ -71,44 +75,47 @@
     <StatusBar />
 
     <SearchPalette />
-    <SettingsDialog />
+    <SettingsDialog v-if="ui.settingsOpen" />
     <NewNoteDialog />
-    <AiDialog />
+    <AiDialog v-if="aiStore.open" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import TitleBar from "../components/common/TitleBar.vue";
 import Ribbon from "../components/common/Ribbon.vue";
 import StatusBar from "../components/common/StatusBar.vue";
 import NewNoteDialog from "../components/common/NewNoteDialog.vue";
 import Icon from "../components/common/Icon.vue";
-import AiDialog from "../components/ai/AiDialog.vue";
 import FileExplorer from "../components/sidebar/FileExplorer.vue";
 import TagPanel from "../components/sidebar/TagPanel.vue";
+import JotPanel from "../components/sidebar/JotPanel.vue";
 import EditorPane from "../components/editor/EditorPane.vue";
 import OutlinePanel from "../components/panels/OutlinePanel.vue";
 import BacklinksPanel from "../components/panels/BacklinksPanel.vue";
-import PropertiesPanel from "../components/panels/PropertiesPanel.vue";
 import SearchPalette from "../components/search/SearchPalette.vue";
-import SettingsDialog from "../components/settings/SettingsDialog.vue";
-import GraphView from "../components/graph/GraphView.vue";
-import CanvasEditor from "../components/canvas/CanvasEditor.vue";
-import CalendarView from "../components/calendar/CalendarView.vue";
-import JotPanel from "../components/sidebar/JotPanel.vue";
-import JotEditor from "../components/jot/JotEditor.vue";
 import { useUiStore } from "../stores/ui";
+import { useAiStore } from "../stores/ai";
 import { t } from "../i18n";
 
+// 重型/按需视图懒加载（将 force-graph / yaml / 画布 / 日历 / 设置 / AI 移出启动首包，大幅加快启动）
+const GraphView = defineAsyncComponent(() => import("../components/graph/GraphView.vue"));
+const CanvasEditor = defineAsyncComponent(() => import("../components/canvas/CanvasEditor.vue"));
+const CalendarView = defineAsyncComponent(() => import("../components/calendar/CalendarView.vue"));
+const JotEditor = defineAsyncComponent(() => import("../components/jot/JotEditor.vue"));
+const PropertiesPanel = defineAsyncComponent(() => import("../components/panels/PropertiesPanel.vue"));
+const SettingsDialog = defineAsyncComponent(() => import("../components/settings/SettingsDialog.vue"));
+const AiDialog = defineAsyncComponent(() => import("../components/ai/AiDialog.vue"));
+
 const ui = useUiStore();
-const leftW = ref(268);
-const rightW = ref(300);
+const aiStore = useAiStore();
+const leftW = ref(250);
+const rightW = ref(280);
 
 /** 图谱/日历：全屏独立视图，不显示左侧栏 */
 const fullView = computed(() => ui.view === "graph" || ui.view === "calendar");
 
-// computed：切换语言时标签同步更新
 const rightTabs = computed(() => [
   { key: "outline" as const, label: t("ws.outline") },
   { key: "backlinks" as const, label: t("ws.backlinks") },
@@ -121,9 +128,9 @@ function startDrag(which: "left" | "right", ev: MouseEvent) {
   const startW = which === "left" ? leftW.value : rightW.value;
   const onMove = (e: MouseEvent) => {
     if (which === "left") {
-      leftW.value = Math.min(460, Math.max(220, startW + e.clientX - startX));
+      leftW.value = Math.min(460, Math.max(200, startW + e.clientX - startX));
     } else {
-      rightW.value = Math.min(520, Math.max(220, startW - (e.clientX - startX)));
+      rightW.value = Math.min(520, Math.max(200, startW - (e.clientX - startX)));
     }
   };
   const onUp = () => {
@@ -160,10 +167,6 @@ function startDrag(which: "left" | "right", ev: MouseEvent) {
   display: flex;
   min-width: 0;
 }
-.ws-left-placeholder {
-  flex: 1;
-  overflow: hidden;
-}
 .ws-main {
   flex: 1 1 auto;
   min-width: 0;
@@ -179,7 +182,6 @@ function startDrag(which: "left" | "right", ev: MouseEvent) {
   display: flex;
   width: 100%;
 }
-/* 主区子视图一律撑满并允许收缩 */
 .ws-main-inner > * {
   flex: 1 1 auto;
   min-width: 0;
@@ -246,10 +248,9 @@ function startDrag(which: "left" | "right", ev: MouseEvent) {
   left: -3px;
 }
 
-/* 右侧栏收起后的展开手柄（位于头部工具栏下方） */
 .ws-right-expand {
   position: absolute;
-  top: 56px;
+  top: 72px;
   right: 0;
   display: flex;
   align-items: center;

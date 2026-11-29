@@ -115,6 +115,95 @@
             {{ t("st.ctxTip") }}</p>
         </div>
 
+        <!-- 编辑器 -->
+        <div v-if="tab === 'editor'" key="editor" class="st-pane">
+          <div class="st-row">
+            <label>{{ t("st.lineNumbers") }}</label>
+            <div class="st-seg">
+              <button
+                :class="{ 'is-on': settings.data.show_line_numbers }"
+                @click="settings.data.show_line_numbers = true; persist()"
+              >
+                {{ t("st.on") }}
+              </button>
+              <button
+                :class="{ 'is-on': !settings.data.show_line_numbers }"
+                @click="settings.data.show_line_numbers = false; persist()"
+              >
+                {{ t("st.off") }}
+              </button>
+            </div>
+          </div>
+          <div class="st-row">
+            <label>{{ t("st.wordWrap") }}</label>
+            <div class="st-seg">
+              <button
+                :class="{ 'is-on': settings.data.word_wrap }"
+                @click="settings.data.word_wrap = true; persist()"
+              >
+                {{ t("st.on") }}
+              </button>
+              <button
+                :class="{ 'is-on': !settings.data.word_wrap }"
+                @click="settings.data.word_wrap = false; persist()"
+              >
+                {{ t("st.off") }}
+              </button>
+            </div>
+          </div>
+          <div class="st-row">
+            <label>{{ t("st.formatBar") }}</label>
+            <div class="st-seg">
+              <button
+                :class="{ 'is-on': settings.data.show_format_bar }"
+                @click="settings.data.show_format_bar = true; persist()"
+              >
+                {{ t("st.on") }}
+              </button>
+              <button
+                :class="{ 'is-on': !settings.data.show_format_bar }"
+                @click="settings.data.show_format_bar = false; persist()"
+              >
+                {{ t("st.off") }}
+              </button>
+            </div>
+          </div>
+          <div class="st-row">
+            <label>{{ t("st.monoFont") }}</label>
+            <div class="st-seg">
+              <button
+                :class="{ 'is-on': settings.data.editor_font_mono }"
+                @click="settings.data.editor_font_mono = true; persist()"
+              >
+                {{ t("st.on") }}
+              </button>
+              <button
+                :class="{ 'is-on': !settings.data.editor_font_mono }"
+                @click="settings.data.editor_font_mono = false; persist()"
+              >
+                {{ t("st.off") }}
+              </button>
+            </div>
+          </div>
+          <div class="st-row">
+            <label>{{ t("st.tabSize") }}</label>
+            <div class="st-seg">
+              <button
+                :class="{ 'is-on': settings.data.tab_size !== 4 }"
+                @click="settings.data.tab_size = 2; persist()"
+              >
+                2
+              </button>
+              <button
+                :class="{ 'is-on': settings.data.tab_size === 4 }"
+                @click="settings.data.tab_size = 4; persist()"
+              >
+                4
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- 外观（CSS 片段） -->
         <div v-if="tab === 'appearance'" key="appearance" class="st-pane">
           <p class="st-tip">
@@ -200,6 +289,7 @@ const fontScales = [
 // computed：切换语言时页签文案同步更新
 const tabs = computed(() => [
   { key: "general", label: t("st.general") },
+  { key: "editor", label: t("st.editor") },
   { key: "templates", label: t("st.templates") },
   { key: "ai", label: t("st.ai") },
   { key: "appearance", label: t("st.appearance") },

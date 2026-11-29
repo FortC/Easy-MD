@@ -291,7 +291,7 @@ fn parse_file(root: &Path, rel: &str) -> Option<NoteIndex> {
             size,
         });
     }
-    let text = String::from_utf8_lossy(&bytes);
+    let (text, _) = crate::commands::fsops::decode_bytes(&bytes);
     let parsed = parser::parse_note(&text);
     let mut tags = parsed.yaml_tags.clone();
     for t in &parsed.body_tags {

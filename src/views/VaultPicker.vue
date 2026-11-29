@@ -2,11 +2,11 @@
   <div class="vault-picker">
     <div class="vp-card">
       <div class="vp-logo">
-        <svg viewBox="0 0 48 48" width="56" height="56">
-          <rect x="4" y="4" width="40" height="40" rx="10" fill="#8b6cef" />
+        <svg viewBox="0 0 48 48" width="52" height="52">
+          <rect x="4" y="4" width="40" height="40" rx="10" fill="var(--interactive-accent)" />
           <path
             d="M17 14h4v20h-4zM17 14h14v4H17zM17 23h11v4H17zM17 30h14v4H17z"
-            fill="#fff"
+            fill="var(--text-on-accent)"
           />
         </svg>
       </div>
@@ -41,6 +41,9 @@
         </button>
         <button class="emd-btn" @click="pickCreate">
           <Icon name="folder-plus" :size="14" /> {{ t("vp.create") }}
+        </button>
+        <button class="emd-btn" @click="pickSingleFile">
+          <Icon name="file-text" :size="14" /> {{ t("vp.openFile") }}
         </button>
       </div>
       <div v-if="error" class="vp-error">{{ error }}</div>
@@ -97,6 +100,22 @@ async function pickCreate() {
   }
 }
 
+async function pickSingleFile() {
+  const file = await openDialog({
+    multiple: false,
+    title: t("vp.pickFile"),
+    filters: [
+      {
+        name: "Markdown / Text",
+        extensions: ["md", "markdown", "txt", "json", "yaml", "yml", "xml", "log", "ini", "canvas"],
+      },
+    ],
+  });
+  if (typeof file === "string" && file) {
+    window.dispatchEvent(new CustomEvent("emd-open-os-file", { detail: file }));
+  }
+}
+
 async function doCreate(name: string) {
   creating.value = false;
   const path = `${createParent.value.replace(/[\\/]+$/, "")}/${name}`;
@@ -123,8 +142,8 @@ async function forget(path: string) {
   background: var(--background-secondary);
 }
 .vp-card {
-  width: 520px;
-  max-width: 90vw;
+  width: 540px;
+  max-width: 92vw;
   background: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-l);
@@ -189,7 +208,8 @@ async function forget(path: string) {
 .vp-actions {
   display: flex;
   justify-content: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .vp-error {
   color: var(--text-error);

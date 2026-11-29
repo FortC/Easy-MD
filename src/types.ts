@@ -47,13 +47,20 @@ export interface ResolveResult {
   ambiguous: boolean;
 }
 
-export type EntryKind = "dir" | "md" | "canvas" | "graph" | "image" | "other";
+export type EntryKind = "dir" | "md" | "canvas" | "graph" | "image" | "text" | "other";
 
 export interface FsEntry {
   name: string;
   path: string;
   is_dir: boolean;
   kind: EntryKind;
+  mtime?: number;
+}
+
+export interface TextFileMeta {
+  content: string;
+  encoding: string;
+  eol: "LF" | "CRLF";
 }
 
 export interface VaultEntry {
@@ -115,6 +122,16 @@ export interface AppSettings {
   os_open_mode: OsOpenMode;
   /** 窗口关闭行为：ask = 每次询问 | tray = 最小化到托盘 | exit = 退出程序 */
   close_action: CloseAction;
+  /** 编辑器：显示行号 */
+  show_line_numbers: boolean;
+  /** 编辑器：自动换行 */
+  word_wrap: boolean;
+  /** 编辑器：显示格式工具栏 */
+  show_format_bar: boolean;
+  /** 编辑器：源码使用等宽字体 */
+  editor_font_mono: boolean;
+  /** 编辑器：缩进空格数（2 或 4） */
+  tab_size: number;
 }
 
 export type OsOpenMode = "ask" | "vault" | "temp";
@@ -144,6 +161,11 @@ export const defaultSettings = (): AppSettings => ({
   log_template_name: "",
   os_open_mode: "ask",
   close_action: "ask",
+  show_line_numbers: true,
+  word_wrap: true,
+  show_format_bar: true,
+  editor_font_mono: false,
+  tab_size: 2,
 });
 
 /** vault-changed 事件载荷 */

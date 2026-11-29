@@ -47,12 +47,44 @@ pub(crate) fn decode_bytes(bytes: &[u8]) -> (String, &'static str) {
     }
 }
 
+/// 检测换行符风格：包含 \r\n 判为 CRLF，否则 LF
+pub(crate) fn detect_eol(text: &str) -> &'static str {
+    if text.contains("\r\n") {
+        "CRLF"
+    } else {
+        "LF"
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct TextFileMeta {
+    pub content: String,
+    pub encoding: String,
+    pub eol: String,
+}
+
 #[tauri::command]
 pub fn read_text_file(state: State<'_, AppState>, path: String) -> Result<String, String> {
     with_vault(&state, |vc| {
         let full = vc.safe_join(&path).map_err(|e| e.to_string())?;
         let bytes = std::fs::read(&full).map_err(|e| format!("读取失败：{}", e))?;
         Ok(decode_bytes(&bytes).0)
+    })
+}
+
+/// 一次读盘同时返回正文、检测到的编码与换行符风格（避免打开文件时重复读盘）
+#[tauri::command]
+pub fn read_text_file_meta(state: State<'_, AppState>, path: String) -> Result<TextFileMeta, String> {
+    with_vault(&state, |vc| {
+        let full = vc.safe_join(&path).map_err(|e| e.to_string())?;
+        let bytes = std::fs::read(&full).map_err(|e| format!("读取失败：{}", e))?;
+        let (content, enc) = decode_bytes(&bytes);
+        let eol = detect_eol(&content).to_string();
+        Ok(TextFileMeta {
+            content,
+            encoding: enc.to_string(),
+            eol,
+        })
     })
 }
 
@@ -66,7 +98,7 @@ pub fn detect_file_encoding(state: State<'_, AppState>, path: String) -> Result<
     })
 }
 
-/// 以指定编码写盘（编码转换）：encoding = "utf-8" | "gb18030"
+/// 以指定编码写盘（编码转换）：encoding = "utf-8" | "utf-8-bom" | "gb18030"
 #[tauri::command]
 pub fn write_text_file_as(
     state: State<'_, AppState>,
@@ -78,9 +110,39 @@ pub fn write_text_file_as(
         let full = vc.safe_join(&path).map_err(|e| e.to_string())?;
         let bytes = match encoding.to_lowercase().as_str() {
             "gb18030" | "gbk" => encoding_rs::GB18030.encode(&content).0.into_owned(),
+            "utf-8-bom" | "utf8-bom" => {
+                let mut out = Vec::with_capacity(3 + content.len());
+                out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+                out.extend_from_slice(content.as_bytes());
+                out
+            }
             _ => content.into_bytes(),
         };
         std::fs::write(&full, bytes).map_err(|e| format!("写入失败：{}", e))
+    })
+}
+
+/// 在系统文件管理器中定位并选中指定文件或目录
+#[tauri::command]
+pub fn reveal_in_explorer(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    with_vault(&state, |vc| {
+        let full = vc.safe_join(&path).map_err(|e| e.to_string())?;
+        if !full.exists() {
+            return Err("路径不存在".into());
+        }
+        #[cfg(target_os = "windows")]
+        {
+            std::process::Command::new("explorer")
+                .arg(format!("/select,{}", full.to_string_lossy()))
+                .spawn()
+                .map_err(|e| format!("打开资源管理器失败：{}", e))?;
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let target = full.parent().unwrap_or(&full);
+            let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+        }
+        Ok(())
     })
 }
 
@@ -116,13 +178,15 @@ pub struct FsEntry {
     /// 相对路径（'/' 分隔）
     pub path: String,
     pub is_dir: bool,
-    /// md / canvas / image / other
+    /// dir / md / canvas / graph / image / text / other
     pub kind: String,
+    /// 修改时间（Unix 秒）
+    pub mtime: u64,
 }
 
-fn entry_kind(name: &str) -> &'static str {
+pub(crate) fn entry_kind(name: &str) -> &'static str {
     let lower = name.to_lowercase();
-    for ext in ["md", "markdown"] {
+    for ext in [".md", ".markdown"] {
         if lower.ends_with(ext) {
             return "md";
         }
@@ -140,6 +204,18 @@ fn entry_kind(name: &str) -> &'static str {
     .any(|e| lower.ends_with(e))
     {
         return "image";
+    }
+    if [
+        ".txt", ".json", ".yaml", ".yml", ".toml", ".xml", ".ini", ".conf", ".cfg",
+        ".log", ".csv", ".tsv", ".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx",
+        ".css", ".scss", ".less", ".html", ".htm", ".py", ".rs", ".go", ".java",
+        ".c", ".cpp", ".cc", ".h", ".hpp", ".sh", ".bash", ".bat", ".cmd", ".ps1",
+        ".sql", ".env", ".gitignore", ".properties", ".vue",
+    ]
+    .iter()
+    .any(|e| lower.ends_with(e))
+    {
+        return "text";
     }
     "other"
 }
@@ -166,11 +242,19 @@ pub fn list_dir(state: State<'_, AppState>, path: Option<String>) -> Result<Vec<
                 .to_string_lossy()
                 .replace('\\', "/");
             let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            let mtime = e
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
             let item = FsEntry {
                 name: name.clone(),
                 path: rel,
                 is_dir,
                 kind: if is_dir { "dir".into() } else { entry_kind(&name).into() },
+                mtime,
             };
             if is_dir {
                 dirs.push(item);
@@ -374,8 +458,8 @@ pub fn list_all_files_with_mtime(state: State<'_, AppState>) -> Result<Vec<FileW
             }
             let name = e.file_name().to_string_lossy().to_string();
             let kind = entry_kind(&name).to_string();
-            if kind == "other" {
-                continue; // 只关注 md / canvas / graph / image
+            if kind == "other" || kind == "text" {
+                continue; // 日历只关注 md / canvas / graph / image
             }
             let rel = e
                 .path()
@@ -494,4 +578,30 @@ pub fn import_files(
         }
         Ok(imported)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entry_kind_classification() {
+        assert_eq!(entry_kind("note.md"), "md");
+        assert_eq!(entry_kind("README.MARKDOWN"), "md");
+        assert_eq!(entry_kind("run.cmd"), "text"); // 回归：不应误判为 md
+        assert_eq!(entry_kind("notes.txt"), "text");
+        assert_eq!(entry_kind("config.json"), "text");
+        assert_eq!(entry_kind("board.canvas"), "canvas");
+        assert_eq!(entry_kind("pic.png"), "image");
+        assert_eq!(entry_kind("archive.zip"), "other");
+    }
+
+    #[test]
+    fn detect_eol_and_decode() {
+        assert_eq!(detect_eol("a\r\nb\r\n"), "CRLF");
+        assert_eq!(detect_eol("a\nb\n"), "LF");
+        let (text, enc) = decode_bytes(b"\xEF\xBB\xBFhello");
+        assert_eq!(text, "hello");
+        assert_eq!(enc, "UTF-8 BOM");
+    }
 }

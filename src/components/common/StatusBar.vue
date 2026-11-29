@@ -14,19 +14,108 @@
       <span v-if="editor.saving" class="sb-item">{{ t("sb.saving") }}</span>
       <span v-else-if="editor.isDirty" class="sb-item">{{ t("sb.unsaved") }}</span>
     </div>
+
     <div class="sb-right">
-      <span v-if="backlinkCount > 0" class="sb-item">
-        <Icon name="link" :size="12" /> {{ tf("sb.backlinks", { n: backlinkCount }) }}
-      </span>
-      <span class="sb-item">{{ tf("sb.words", { n: editor.wordCount }) }}</span>
+      <!-- 光标位置与选区：点击跳转到指定行（Notepad++ 经典） -->
       <button
-        v-if="fileEncoding"
+        v-if="editor.isOpen && editor.mode !== 'preview'"
+        class="sb-item sb-btn"
+        :title="t('sb.gotoHint')"
+        @click="ui.gotoLineOpen = true"
+      >
+        {{ tf("sb.lnCol", { ln: editor.cursorLine, col: editor.cursorCol }) }}
+        <template v-if="editor.selectionLen > 0">
+          {{ tf("sb.sel", { n: editor.selectionLen }) }}
+        </template>
+      </button>
+
+      <!-- 字数与行数（悬停显示完整统计与阅读时长） -->
+      <span
+        v-if="editor.isOpen"
+        class="sb-item"
+        :title="
+          tf('sb.statsDetail', {
+            w: editor.wordCount,
+            c: editor.charCount,
+            l: editor.lineCount,
+            m: editor.readingMinutes,
+          })
+        "
+      >
+        {{ tf("sb.words", { n: editor.wordCount }) }} · {{ tf("sb.lines", { n: editor.lineCount }) }}
+      </span>
+
+      <!-- 反链数：点击展开右侧反链面板 -->
+      <button
+        v-if="backlinkCount > 0"
+        class="sb-item sb-btn"
+        @click="openBacklinks"
+      >
+        <Icon name="link" :size="11" /> {{ tf("sb.backlinks", { n: backlinkCount }) }}
+      </button>
+
+      <!-- 缩放百分比（非 100% 时显示，点击一键复位） -->
+      <button
+        v-if="editor.zoom !== 100"
+        class="sb-item sb-btn"
+        :title="t('sb.zoomHint')"
+        @click="editor.resetZoom()"
+      >
+        {{ editor.zoom }}%
+      </button>
+
+      <!-- 行号开关 -->
+      <button
+        v-if="editor.isOpen && editor.mode !== 'preview'"
+        class="sb-item sb-btn"
+        :class="{ 'is-dim': !settings.data.show_line_numbers }"
+        :title="t('sb.lnHint')"
+        @click="toggleLineNumbers"
+      >
+        {{ t("sb.lnOn") }}
+      </button>
+
+      <!-- 自动换行开关（Alt+Z） -->
+      <button
+        v-if="editor.isOpen && editor.mode !== 'preview'"
+        class="sb-item sb-btn"
+        :class="{ 'is-dim': !settings.data.word_wrap }"
+        :title="t('sb.wrapHint')"
+        @click="toggleWordWrap"
+      >
+        {{ settings.data.word_wrap ? t("sb.wrapOn") : t("sb.wrapOff") }}
+      </button>
+
+      <!-- 换行符格式 CRLF / LF（点击切换转换） -->
+      <button
+        v-if="editor.isOpen"
+        ref="eolBtn"
+        class="sb-item sb-btn"
+        :title="t('sb.eolHint')"
+        @pointerdown.stop
+        @click="eolOpen = !eolOpen"
+      >
+        {{ editor.eol }}
+      </button>
+      <DropdownMenu
+        :open="eolOpen"
+        :anchor="eolBtn"
+        align="right"
+        :items="eolItems"
+        @select="onEolSelect"
+        @close="eolOpen = false"
+      />
+
+      <!-- 文件编码检测与转换 -->
+      <button
+        v-if="editor.isOpen && editor.encoding"
         ref="encBtn"
-        class="sb-item sb-enc"
-        title="文件编码，点击转换"
+        class="sb-item sb-btn"
+        :title="t('sb.encToUtf8')"
+        @pointerdown.stop
         @click="encOpen = !encOpen"
       >
-        {{ fileEncoding }}
+        {{ editor.encoding }}
       </button>
       <DropdownMenu
         :open="encOpen"
@@ -36,9 +125,19 @@
         @select="onEncSelect"
         @close="encOpen = false"
       />
-      <span class="sb-item">{{ modeLabel }}</span>
+
+      <!-- 编辑模式：点击快速循环切换 -->
+      <button
+        v-if="editor.isOpen && editor.isMarkdown"
+        class="sb-item sb-btn"
+        :title="t('sb.modeHint')"
+        @click="editor.cycleMode()"
+      >
+        {{ modeLabel }}
+      </button>
+
       <span class="sb-item sb-ver" :title="`EasyMD v${appVersion} ${BUILD_ID}`">
-        v{{ appVersion }} · {{ BUILD_ID }}
+        v{{ appVersion }}
       </span>
     </div>
   </div>
@@ -51,56 +150,80 @@ import Icon from "./Icon.vue";
 import DropdownMenu, { type DropItem } from "./DropdownMenu.vue";
 import { useEditorStore } from "../../stores/editor";
 import { useNotesIndexStore } from "../../stores/notesIndex";
+import { useSettingsStore } from "../../stores/settings";
+import { useUiStore } from "../../stores/ui";
 import { useSyncStore } from "../../stores/sync";
-import { api } from "../../ipc/tauri";
 import { BUILD_ID, APP_VERSION } from "../../build";
 import { t, tf } from "../../i18n";
 
 const editor = useEditorStore();
 const indexStore = useNotesIndexStore();
+const settings = useSettingsStore();
+const ui = useUiStore();
 const sync = useSyncStore();
 const backlinkCount = ref(0);
-// 运行时读 tauri.conf.json 的版本号（build.ts 的静态常量仅作兜底）
 const appVersion = ref(APP_VERSION);
 
-// ---- 文件编码：检测显示 + 一键转换 ----
-const fileEncoding = ref("");
-const encOpen = ref(false);
-const encBtn = ref<HTMLElement>();
-const encItems = computed<DropItem[]>(() => [
-  { key: "to-utf8", label: t("sb.encToUtf8") },
-  { key: "to-gb", label: t("sb.encToGb") },
+// ---- 换行符切换 ----
+const eolOpen = ref(false);
+const eolBtn = ref<HTMLElement>();
+const eolItems = computed<DropItem[]>(() => [
+  { key: "LF", label: t("sb.eolToLf"), icon: editor.eol === "LF" ? "check" : undefined },
+  { key: "CRLF", label: t("sb.eolToCrlf"), icon: editor.eol === "CRLF" ? "check" : undefined },
 ]);
 
-async function refreshEncoding() {
-  if (!editor.activePath) {
-    fileEncoding.value = "";
-    return;
-  }
+async function onEolSelect(key: string) {
+  eolOpen.value = false;
+  if (key !== "LF" && key !== "CRLF") return;
   try {
-    fileEncoding.value = await api.detectFileEncoding(editor.activePath);
-  } catch {
-    fileEncoding.value = "";
+    await editor.convertEol(key);
+  } catch (e) {
+    alert(String(e));
   }
 }
 
-watch(() => editor.activePath, refreshEncoding);
+// ---- 文件编码转换 ----
+const encOpen = ref(false);
+const encBtn = ref<HTMLElement>();
+const encItems = computed<DropItem[]>(() => [
+  { key: "utf-8", label: t("sb.encToUtf8"), icon: editor.encoding === "UTF-8" ? "check" : undefined },
+  { key: "utf-8-bom", label: t("sb.encToUtf8Bom"), icon: editor.encoding === "UTF-8 BOM" ? "check" : undefined },
+  { key: "gb18030", label: t("sb.encToGb"), icon: editor.encoding.startsWith("GB18030") ? "check" : undefined },
+]);
 
 async function onEncSelect(key: string) {
   encOpen.value = false;
   if (!editor.activePath) return;
-  const toGb = key === "to-gb";
-  const target = toGb ? "GB18030" : "UTF-8";
-  if (fileEncoding.value === target) return;
-  if (!confirm(t(toGb ? "sb.encGbConfirm" : "sb.encUtf8Confirm"))) return;
+  if (key === "utf-8" && editor.encoding === "UTF-8") return;
+  if (key === "utf-8-bom" && editor.encoding === "UTF-8 BOM") return;
+  if (key === "gb18030" && editor.encoding === "GB18030") return;
+  const confirmKey =
+    key === "gb18030"
+      ? "sb.encGbConfirm"
+      : key === "utf-8-bom"
+        ? "sb.encUtf8BomConfirm"
+        : "sb.encUtf8Confirm";
+  if (!confirm(t(confirmKey))) return;
   try {
-    // 写入当前编辑器内容（未保存的改动一并落盘），再重新加载同步状态
-    await api.writeTextFileAs(editor.activePath, editor.content, toGb ? "gb18030" : "utf-8");
-    await editor.openNote(editor.activePath);
-    await refreshEncoding();
+    await editor.convertEncoding(key as "utf-8" | "utf-8-bom" | "gb18030");
   } catch (e) {
     alert(`${t("sb.encFail")}: ${e}`);
   }
+}
+
+function toggleLineNumbers() {
+  settings.data.show_line_numbers = !settings.data.show_line_numbers;
+  void settings.persist();
+}
+
+function toggleWordWrap() {
+  settings.data.word_wrap = !settings.data.word_wrap;
+  void settings.persist();
+}
+
+function openBacklinks() {
+  ui.rightVisible = true;
+  ui.rightTab = "backlinks";
 }
 
 const modeLabel = computed(
@@ -110,33 +233,34 @@ const modeLabel = computed(
     ] || "",
 );
 
+// 反链数随活动笔记与索引变化按需刷新（彻底移除旧 500ms 轮询定时器）
+let reqSeq = 0;
+async function refreshBacklinks() {
+  if (!editor.activePath || !editor.isMarkdown) {
+    backlinkCount.value = 0;
+    return;
+  }
+  const seq = ++reqSeq;
+  try {
+    const list = await indexStore.backlinksOf(editor.activePath);
+    if (seq === reqSeq) backlinkCount.value = list.length;
+  } catch {
+    if (seq === reqSeq) backlinkCount.value = 0;
+  }
+}
+
+watch(
+  () => [editor.activePath, indexStore.notes] as const,
+  () => void refreshBacklinks(),
+  { immediate: true },
+);
+
 onMounted(async () => {
   try {
     appVersion.value = await getVersion();
   } catch {
     /* 保持 build.ts 兜底值 */
   }
-  // 反链数跟随当前笔记变化刷新
-  const refresh = async () => {
-    if (!editor.activePath) {
-      backlinkCount.value = 0;
-      return;
-    }
-    try {
-      backlinkCount.value = (await indexStore.backlinksOf(editor.activePath)).length;
-    } catch {
-      backlinkCount.value = 0;
-    }
-  };
-  void api; // 预留
-  let lastPath = "";
-  setInterval(() => {
-    if (editor.activePath !== lastPath) {
-      lastPath = editor.activePath;
-      refresh();
-    }
-  }, 500);
-  indexStore.$subscribe(() => refresh());
 });
 </script>
 
@@ -148,40 +272,43 @@ onMounted(async () => {
   justify-content: space-between;
   background: var(--background-secondary);
   border-top: 1px solid var(--background-modifier-border);
-  padding: 0 10px;
+  padding: 0 8px;
   font-size: var(--font-ui-smaller);
   color: var(--text-muted);
   flex-shrink: 0;
   user-select: none;
+  gap: 8px;
 }
 .sb-left,
 .sb-right {
   display: flex;
-  gap: 12px;
+  gap: 6px;
   align-items: center;
-}
-.sb-enc {
-  cursor: pointer;
-  border-radius: var(--radius-s);
-  padding: 1px 6px;
-  transition: background var(--anim-fast), color var(--anim-fast);
-}
-.sb-enc:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
+  min-width: 0;
 }
 .sb-item {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+}
+.sb-btn {
+  cursor: pointer;
+  border-radius: var(--radius-s);
+  padding: 1px 5px;
+  transition: background var(--anim-fast), color var(--anim-fast);
+}
+.sb-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.sb-btn.is-dim {
+  color: var(--text-faint);
 }
 .sb-sync {
   color: var(--text-accent);
 }
-.sb-sync-err {
-  color: var(--text-error);
-  cursor: help;
-}
+.sb-sync-err,
 .sb-save-err {
   color: var(--text-error);
   cursor: help;
@@ -190,5 +317,6 @@ onMounted(async () => {
   color: var(--text-faint);
   font-size: 10px;
   user-select: text;
+  padding-left: 2px;
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <div ref="previewEl" class="md-preview markdown-rendered" @click="onClick" />
+  <div ref="previewEl" class="md-preview markdown-rendered" @click="onClick" @wheel="onWheel" />
 </template>
 
 <script setup lang="ts">
@@ -20,6 +20,7 @@ import {
   slugify,
 } from "../../lib/markdown/renderer";
 import { isImageName, resolveTarget } from "../../lib/markdown/links";
+import { copyText } from "../../lib/clipboard";
 import { t } from "../../i18n";
 import { clamp01, isScrollSyncLocked, lockScrollSync } from "../../lib/scrollSync";
 
@@ -35,35 +36,83 @@ const renderOpts = computed(() => ({
   resolveNote: (tgt: string) => resolveTarget(tgt, indexStore.notes).path,
   attachmentsDir: settings.data.attachments_dir,
   sourcePath: editor.activePath,
-  // 访问 assetVersion 使 computed 依赖资源表版本（注册表更新后自动重渲染）
   assetPaths: (indexStore.assetVersion, indexStore.assets),
 }));
 
-const html = computed(() => {
-  if (!editor.activePath) return "";
-  return renderMarkdown(editor.content, renderOpts.value);
-});
+// ---- 防抖渲染：打字时 120ms 防抖避免大文档卡顿，切换文件时立即渲染 ----
+const debouncedContent = ref(editor.content);
+let renderTimer: ReturnType<typeof setTimeout> | null = null;
 
 watch(
-  html,
-  async () => {
-    if (!previewEl.value) return;
-    // 重渲染（打字时的实时刷新）保持可视区顶部对应的源行不变，避免预览跳顶
-    const keepLine = previewTopLine();
-    previewEl.value.innerHTML = html.value;
-    await fillEmbeds(previewEl.value, 0);
-    await fixupRawImages(previewEl.value);
-    scrollToLine(keepLine);
-    handlePendingJump();
+  () => editor.openToken,
+  () => {
+    if (renderTimer) {
+      clearTimeout(renderTimer);
+      renderTimer = null;
+    }
+    debouncedContent.value = editor.content;
   },
-  { immediate: false },
 );
+
+watch(
+  () => editor.content,
+  (val) => {
+    if (renderTimer) clearTimeout(renderTimer);
+    renderTimer = setTimeout(() => {
+      renderTimer = null;
+      debouncedContent.value = val;
+    }, 120);
+  },
+);
+
+const html = computed(() => {
+  if (!editor.activePath) return "";
+  return renderMarkdown(debouncedContent.value, renderOpts.value);
+});
+
+// 跟踪通过 createObjectURL 生成的 blob URL，重渲染/卸载时统一回收防内存泄漏
+let activeBlobUrls: string[] = [];
+function revokeBlobs() {
+  for (const u of activeBlobUrls) URL.revokeObjectURL(u);
+  activeBlobUrls = [];
+}
+
+let renderSeq = 0;
+async function applyHtml(keepScroll: boolean) {
+  const root = previewEl.value;
+  if (!root) return;
+  const seq = ++renderSeq;
+  const keepLine = keepScroll ? previewTopLine() : 0;
+  revokeBlobs();
+  root.innerHTML = html.value;
+  await fillEmbeds(root, 0);
+  if (seq !== renderSeq) return;
+  await fixupRawImages(root);
+  if (seq !== renderSeq) return;
+  if (keepScroll) scrollToLine(keepLine);
+  handlePendingJump();
+}
+
+let lastRenderedPath = "";
+watch(html, () => {
+  const sameDoc = editor.activePath === lastRenderedPath;
+  lastRenderedPath = editor.activePath;
+  void applyHtml(sameDoc);
+});
 
 // 切换笔记时清理图片错误计数
 watch(
   () => editor.activePath,
   () => imgErrCount.clear(),
 );
+
+// Ctrl+滚轮缩放（与源码区保持一致）
+function onWheel(e: WheelEvent) {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  if (e.deltaY < 0) editor.zoomIn();
+  else if (e.deltaY > 0) editor.zoomOut();
+}
 
 // 接收编辑器滚动上报 → 预览按锚点对齐（分屏滚动同步）
 function onSourceScroll(e: Event) {
@@ -72,31 +121,45 @@ function onSourceScroll(e: Event) {
   scrollToLine(line + frac);
 }
 
+function onGotoAnchor(e: Event) {
+  const anchor = (e as CustomEvent<string>).detail;
+  if (anchor) scrollAnchor(anchor);
+}
+
+function onGotoLinePreview(e: Event) {
+  if (editor.mode !== "preview") return;
+  const d = (e as CustomEvent<number | { line: number }>).detail;
+  const line = typeof d === "number" ? d : d.line;
+  scrollToLine(line);
+}
+
 onMounted(async () => {
   previewEl.value?.addEventListener("error", onImageError, true);
   previewEl.value?.addEventListener("scroll", onPreviewScroll);
   window.addEventListener("emd-scroll-source", onSourceScroll);
+  window.addEventListener("emd-goto-anchor", onGotoAnchor);
+  window.addEventListener("emd-goto-line", onGotoLinePreview);
+  lastRenderedPath = editor.activePath;
   if (previewEl.value && html.value) {
-    previewEl.value.innerHTML = html.value;
-    await fillEmbeds(previewEl.value, 0);
-    await fixupRawImages(previewEl.value);
-    handlePendingJump();
+    await applyHtml(false);
   }
 });
 
 onUnmounted(() => {
+  if (renderTimer) clearTimeout(renderTimer);
+  revokeBlobs();
   previewEl.value?.removeEventListener("error", onImageError, true);
   previewEl.value?.removeEventListener("scroll", onPreviewScroll);
   window.removeEventListener("emd-scroll-source", onSourceScroll);
+  window.removeEventListener("emd-goto-anchor", onGotoAnchor);
+  window.removeEventListener("emd-goto-line", onGotoLinePreview);
 });
 
 // ---- 分屏滚动同步：预览侧 ----
-// 元素相对预览内容顶部的偏移（getBoundingClientRect 差值 + scrollTop，稳定于滚动）
 function contentTop(root: HTMLElement, el: HTMLElement): number {
   return el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
 }
 
-/** 可视区顶部对应的源行（可在锚点块内按比例取小数） */
 function previewTopLine(): number {
   const root = previewEl.value;
   if (!root) return 0;
@@ -115,14 +178,13 @@ function previewTopLine(): number {
   const le = Number(top.dataset.le);
   if (next) {
     const span = Math.max(1, contentTop(root, next) - contentTop(root, top));
-    const t = clamp01((y - contentTop(root, top)) / span);
-    return ls + t * Math.max(0, Number(next.dataset.ls) - ls);
+    const frac = clamp01((y - contentTop(root, top)) / span);
+    return ls + frac * Math.max(0, Number(next.dataset.ls) - ls);
   }
   const f = clamp01((y - contentTop(root, top)) / Math.max(1, top.offsetHeight));
   return ls + f * Math.max(1, le - 1 - ls);
 }
 
-/** 滚动预览，使源行 line 对齐到可视区顶部 */
 function scrollToLine(line: number) {
   const root = previewEl.value;
   if (!root) return;
@@ -145,8 +207,8 @@ function scrollToLine(line: number) {
   let target = contentTop(root, top) - 8;
   if (next) {
     const span = Math.max(1, Number(next.dataset.ls) - Number(top.dataset.ls));
-    const t = clamp01((line - Number(top.dataset.ls)) / span);
-    target = contentTop(root, top) + t * (contentTop(root, next) - contentTop(root, top)) - 8;
+    const frac = clamp01((line - Number(top.dataset.ls)) / span);
+    target = contentTop(root, top) + frac * (contentTop(root, next) - contentTop(root, top)) - 8;
   }
   lockScrollSync();
   root.scrollTop = Math.max(0, target);
@@ -157,9 +219,7 @@ function onPreviewScroll() {
   window.dispatchEvent(new CustomEvent("emd-scroll-preview", { detail: { line: previewTopLine() } }));
 }
 
-// ---- 原生 <img>（论坛/网页复制的 HTML 片段）后置修正 ----
-// markdown 语法图片已在渲染期改写；原生 <img> 直通到这里才处理：
-// 相对路径 → vault 解析；file:/// 与盘符路径 → 读文件转 blob URL
+// ---- 原生 <img> 后置修正 ----
 async function fixupRawImages(root: HTMLElement) {
   for (const img of Array.from(root.querySelectorAll("img"))) {
     const src = img.getAttribute("src") || "";
@@ -167,7 +227,9 @@ async function fixupRawImages(root: HTMLElement) {
     if (/^file:/i.test(src)) {
       try {
         const bytes = await api.readExternalBinary(fileUrlToPath(src));
-        img.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+        const blobUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+        activeBlobUrls.push(blobUrl);
+        img.src = blobUrl;
       } catch {
         /* 读取失败交给 error 占位 */
       }
@@ -177,9 +239,8 @@ async function fixupRawImages(root: HTMLElement) {
   }
 }
 
-// ---- 图片加载失败：外链走 Rust 代理下载（绕过 ORB/防盗链），库内刷新注册表重试 ----
+// ---- 图片加载失败：外链走 Rust 代理下载，库内刷新注册表重试 ----
 const imgErrCount = new Map<string, number>();
-// 外链代理缓存：原 URL → 本地 external 资源 URL（跨重渲染复用，避免重复下载）
 const extUrlCache = new Map<string, string>();
 
 function onImageError(ev: ErrorEvent) {
@@ -193,7 +254,6 @@ function onImageError(ev: ErrorEvent) {
   imgErrCount.set(src, count);
   if (count === 1 && !isExtCache) {
     if (isHttp) {
-      // 外链直连失败（ORB / 防盗链 / octet-stream）→ Rust 代理下载后指向本地缓存
       const cached = extUrlCache.get(src);
       if (cached) {
         el.src = cached;
@@ -201,7 +261,7 @@ function onImageError(ev: ErrorEvent) {
       }
       api
         .fetchExternalImage(src)
-        .catch(() => api.fetchExternalImage(src)) // 重试一次：并发同图竞争写缓存 / 瞬时网络抖动
+        .catch(() => api.fetchExternalImage(src))
         .then((name) => {
           const u = emdExternalUrl(name);
           extUrlCache.set(src, u);
@@ -211,7 +271,6 @@ function onImageError(ev: ErrorEvent) {
       return;
     }
     if (!isFile) {
-      // 库内图片可能是刚放进库的（粘贴/拖入/外部写入），注册表尚不知道 → 刷新后重渲染
       indexStore.refreshAssets();
       return;
     }
@@ -249,7 +308,7 @@ async function fillEmbeds(root: HTMLElement, depth: number) {
       }
       const resolved = resolveTarget(target, indexStore.notes).path;
       if (!resolved) {
-        node.innerHTML = `<div class="emd-embed-missing">${t("pv.notFound")}${target || sub}</div>`;
+        node.innerHTML = `<div class="emd-embed-missing">${t("pv.notFound").replace("{name}", target || sub)}</div>`;
         continue;
       }
       const raw = await api.readTextFile(resolved);
@@ -273,14 +332,58 @@ async function fillEmbeds(root: HTMLElement, depth: number) {
   }
 }
 
-// ---- 点击：内链跳转 / 未解析创建 / 标签 / 外链 ----
+// ---- 点击：任务复选框 / 代码块复制 / 内链跳转 / 标签 / 外链 ----
 function onClick(ev: MouseEvent) {
-  const a = (ev.target as HTMLElement).closest("a");
+  const target = ev.target as HTMLElement;
+
+  // 1) 交互式任务复选框：直接修改源 md 对应行 [ ] ↔ [x]
+  if (target instanceof HTMLInputElement && target.classList.contains("md-task")) {
+    const lineStr = target.dataset.taskLine;
+    if (lineStr !== undefined) {
+      const lineIdx = Number(lineStr);
+      const lines = editor.content.split("\n");
+      if (lineIdx >= 0 && lineIdx < lines.length) {
+        const re = /^(\s*(?:[-*+]|\d+\.)\s+\[)([ xX])(\])/;
+        const m = re.exec(lines[lineIdx]);
+        if (m) {
+          const nextMark = target.checked ? "x" : " ";
+          lines[lineIdx] = lines[lineIdx].replace(re, `$1${nextMark}$3`);
+          const nextDoc = lines.join("\n");
+          debouncedContent.value = nextDoc;
+          editor.setContent(nextDoc);
+        }
+      }
+    }
+    return;
+  }
+
+  // 2) 代码块一键复制
+  const copyBtn = target.closest<HTMLButtonElement>(".md-code-copy");
+  if (copyBtn) {
+    const wrap = copyBtn.closest(".md-code-wrap");
+    const codeText = wrap?.querySelector("pre code")?.textContent ?? "";
+    void copyText(codeText).then((ok) => {
+      if (!ok) return;
+      const orig = t("ed.codeCopy");
+      copyBtn.textContent = t("ed.codeCopied");
+      copyBtn.classList.add("is-copied");
+      setTimeout(() => {
+        if (copyBtn.isConnected) {
+          copyBtn.textContent = orig;
+          copyBtn.classList.remove("is-copied");
+        }
+      }, 1500);
+    });
+    return;
+  }
+
+  // 3) 链接与标签
+  const a = target.closest("a");
   if (!a) return;
   if (a.classList.contains("internal-link")) {
-    const target = a.dataset.target || "";
+    const tgt = a.dataset.target || "";
     const sub = a.dataset.subpath || "";
-    goInternal(target, sub);
+    void goInternal(tgt, sub);
   } else if (a.classList.contains("md-tag")) {
     ui.leftVisible = true;
     ui.leftTab = "tags";
@@ -293,7 +396,6 @@ function onClick(ev: MouseEvent) {
 
 async function goInternal(target: string, sub: string) {
   if (!target && sub) {
-    // 同页引用
     if (sub.startsWith("^")) {
       scrollBlock(sub.slice(1));
     } else {
@@ -303,7 +405,6 @@ async function goInternal(target: string, sub: string) {
   }
   const res = resolveTarget(target, indexStore.notes);
   if (!res.path) {
-    // 未解析 → 询问创建
     if (confirm(`${t("pv.createConfirm").replace("{name}", target)}`)) {
       const { useVaultStore } = await import("../../stores/vault");
       const vault = useVaultStore();
@@ -336,8 +437,8 @@ function scrollBlock(id: string) {
   const noteIdx = indexStore.byPath[editor.activePath];
   const blk = noteIdx?.block_ids.find((b) => b.id === id);
   if (blk && ui.view === "editor") {
-    // 分屏/预览模式下直接滚动行不可行，跳源码行
-    window.dispatchEvent(new CustomEvent("emd-goto-line", { detail: blk.line }));
+    if (editor.mode === "preview") scrollToLine(blk.line);
+    else window.dispatchEvent(new CustomEvent("emd-goto-line", { detail: blk.line }));
   }
 }
 
@@ -346,14 +447,17 @@ function handlePendingJump() {
   if (!jump) return;
   editor.pendingJump = null;
   if (jump.anchor) setTimeout(() => scrollAnchor(jump.anchor!), 50);
-  if (jump.line !== undefined)
-    setTimeout(
-      () => window.dispatchEvent(new CustomEvent("emd-goto-line", { detail: jump.line })),
-      50,
-    );
+  if (jump.line !== undefined) {
+    if (editor.mode === "preview") {
+      setTimeout(() => scrollToLine(jump.line!), 50);
+    } else {
+      setTimeout(
+        () => window.dispatchEvent(new CustomEvent("emd-goto-line", { detail: jump.line })),
+        50,
+      );
+    }
+  }
 }
-
-onUnmounted(() => {});
 </script>
 
 <style>
@@ -388,13 +492,64 @@ onUnmounted(() => {});
 .markdown-rendered p { margin: 0.4em 0 0.9em; }
 .markdown-rendered ul,
 .markdown-rendered ol { margin: 0.4em 0 0.9em; padding-left: 1.6em; }
-.markdown-rendered li { margin: 0.15em 0; }
+.markdown-rendered li { margin: 0.18em 0; }
+.markdown-rendered li.md-task-item {
+  list-style: none;
+  margin-left: -1.35em;
+}
+.markdown-rendered li.md-task-item.is-done {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
 .markdown-rendered blockquote {
   border-left: 3px solid var(--blockquote-border-color);
   margin: 0.9em 0;
   padding: 0.1em 1em;
   color: var(--text-muted);
 }
+
+/* ---------- Callouts（Obsidian / GitHub 风格） ---------- */
+.markdown-rendered blockquote.md-callout {
+  border-left-width: 3px;
+  border-radius: 0 var(--radius-m) var(--radius-m) 0;
+  background: var(--background-secondary);
+  padding: 10px 14px;
+  color: var(--text-normal);
+}
+.markdown-rendered blockquote.md-callout .md-callout-title {
+  font-weight: 650;
+  font-size: 0.92em;
+  margin-bottom: 4px;
+}
+.markdown-rendered blockquote.md-callout > p:last-child {
+  margin-bottom: 0;
+}
+.markdown-rendered blockquote.md-callout-note {
+  border-left-color: var(--callout-note);
+}
+.markdown-rendered blockquote.md-callout-note .md-callout-title {
+  color: var(--callout-note);
+}
+.markdown-rendered blockquote.md-callout-tip {
+  border-left-color: var(--callout-tip);
+}
+.markdown-rendered blockquote.md-callout-tip .md-callout-title {
+  color: var(--callout-tip);
+}
+.markdown-rendered blockquote.md-callout-warn {
+  border-left-color: var(--callout-warn);
+}
+.markdown-rendered blockquote.md-callout-warn .md-callout-title {
+  color: var(--callout-warn);
+}
+.markdown-rendered blockquote.md-callout-danger {
+  border-left-color: var(--callout-danger);
+}
+.markdown-rendered blockquote.md-callout-danger .md-callout-title {
+  color: var(--callout-danger);
+}
+
+/* ---------- 代码与围栏代码块（带语言标签 + 复制按钮） ---------- */
 .markdown-rendered code {
   font-family: var(--font-mono);
   font-size: 0.86em;
@@ -402,6 +557,53 @@ onUnmounted(() => {});
   color: var(--code-normal);
   border-radius: var(--radius-s);
   padding: 0.1em 0.35em;
+}
+.markdown-rendered .md-code-wrap {
+  position: relative;
+  margin: 0.9em 0;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+.markdown-rendered .md-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary-alt);
+  user-select: none;
+}
+.markdown-rendered .md-code-lang {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  text-transform: lowercase;
+}
+.markdown-rendered .md-code-copy {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  transition: background var(--anim-fast), color var(--anim-fast);
+}
+.markdown-rendered .md-code-copy:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.markdown-rendered .md-code-copy.is-copied {
+  color: var(--text-success);
+}
+.markdown-rendered .md-code-wrap pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 14px;
+  overflow-x: auto;
 }
 .markdown-rendered pre {
   background: var(--background-secondary);
@@ -415,6 +617,7 @@ onUnmounted(() => {});
   background: none;
   padding: 0;
 }
+
 .markdown-rendered a.internal-link {
   color: var(--link-color);
   text-decoration: none;
@@ -445,7 +648,7 @@ onUnmounted(() => {});
   background: var(--tag-background-hover);
 }
 .markdown-rendered mark.md-mark {
-  background: rgba(255, 208, 0, 0.28);
+  background: var(--cm-mark-bg);
   color: inherit;
   border-radius: var(--radius-s);
   padding: 0 3px;
@@ -489,6 +692,8 @@ onUnmounted(() => {});
 .markdown-rendered input.md-task {
   margin-right: 6px;
   accent-color: var(--interactive-accent);
+  cursor: pointer;
+  vertical-align: middle;
 }
 
 /* ---------- 嵌入块 ---------- */

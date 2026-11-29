@@ -1,7 +1,7 @@
 {
   "name": "easymd",
   "private": true,
-  "version": "0.4.8",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -35,8 +35,9 @@
     "vue-tsc": "^2.2.0"
   },
   "author": {
-    "name": "clb",
-    "email": "lamthebest@foxmail.com"
+    "name": "Caoyuhao",
+    "email": "1245507952@qq.com",
+    "url": "https://www.clblog.online"
   },
   "allowScripts": {
     "esbuild@0.25.12": true

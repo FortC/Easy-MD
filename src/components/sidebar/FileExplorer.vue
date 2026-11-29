@@ -1,8 +1,48 @@
 <template>
   <div class="file-explorer" @contextmenu.prevent="showMenu($event, null)">
+    <!-- 顶部紧凑工具栏：快速过滤 + 新建 + 排序 + 全部折叠 -->
+    <div class="fe-bar" @contextmenu.stop>
+      <div class="fe-filter-wrap">
+        <Icon name="search" :size="12" class="fe-filter-ico" />
+        <input
+          v-model="filterText"
+          type="text"
+          class="fe-filter"
+          :placeholder="t('fe.filterPh')"
+          @keydown.esc="filterText = ''"
+        />
+        <button v-if="filterText" class="fe-filter-x" @click="filterText = ''">
+          <Icon name="x" :size="11" />
+        </button>
+      </div>
+      <button class="fe-bar-btn" :title="t('fe.newNote')" @click="ui.openNewNote()">
+        <Icon name="file-plus" :size="13" />
+      </button>
+      <button class="fe-bar-btn" :title="t('fe.newFolder')" @click="openFolderDialog(null)">
+        <Icon name="folder-plus" :size="13" />
+      </button>
+      <button
+        class="fe-bar-btn"
+        :class="{ 'is-active': ui.fileSort === 'mtime' }"
+        :title="ui.fileSort === 'mtime' ? t('fe.sortMtime') : t('fe.sortName')"
+        @click="toggleSort"
+      >
+        <Icon name="arrow-up-down" :size="13" />
+      </button>
+      <button class="fe-bar-btn" :title="t('fe.collapseAll')" @click="collapseAll">
+        <Icon name="fold-vertical" :size="13" />
+      </button>
+    </div>
+
     <div class="fe-tree">
-      <FileTree :key="vault.root" dir="" @menu="showMenu" @open="openNoteFile" />
-      <!-- 空库引导：目录为空时给出可点的入口，而不是一片空白 -->
+      <FileTree
+        :key="vault.root"
+        dir=""
+        :filter="filterText.trim().toLowerCase()"
+        @menu="showMenu"
+        @open="openNoteFile"
+      />
+      <!-- 空库引导 -->
       <div v-if="rootEmpty" class="fe-empty">
         <Icon name="folder-open" :size="28" />
         <p>{{ t("fe.emptyVault") }}</p>
@@ -18,7 +58,7 @@
       </div>
     </div>
 
-    <!-- 右键菜单（通用下拉组件） -->
+    <!-- 右键菜单 -->
     <DropdownMenu
       :open="menu.visible"
       :x="menu.x"
@@ -45,7 +85,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, onUnmounted, reactive } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import Icon from "../common/Icon.vue";
 import InputDialog from "../common/InputDialog.vue";
 import DropdownMenu, { type DropItem } from "../common/DropdownMenu.vue";
@@ -63,8 +103,7 @@ const vault = useVaultStore();
 const editor = useEditorStore();
 const indexStore = useNotesIndexStore();
 const ui = useUiStore();
-
-const multiSelected = ref(new Set<string>());
+const filterText = ref("");
 
 /** 根目录为空（空库）：文件树无内容时显示引导 */
 const rootEmpty = computed(() => vault.dirCache[""]?.length === 0);
@@ -82,8 +121,16 @@ const dialog = reactive({
   entry: null as FsEntry | null,
 });
 
+function toggleSort() {
+  ui.fileSort = ui.fileSort === "name" ? "mtime" : "name";
+}
+
+function collapseAll() {
+  vault.expanded = {};
+}
+
 /** 菜单项根据右键目标动态生成 */
-const menuItems = computed(() => {
+const menuItems = computed<DropItem[]>(() => {
   const e = menu.entry;
   if (!e) {
     return [
@@ -102,6 +149,7 @@ const menuItems = computed(() => {
       { key: "sep-i", label: "", separator: true },
       { key: "import", label: t("fe.import"), icon: "download" },
       { key: "sep-p", label: "", separator: true },
+      { key: "reveal", label: t("fe.reveal"), icon: "folder-open" },
       { key: "copy-full", label: t("fe.copyFullPath"), icon: "copy" },
       { key: "copy-rel", label: t("fe.copyRelPath"), icon: "copy" },
       { key: "sep", label: "", separator: true },
@@ -109,6 +157,7 @@ const menuItems = computed(() => {
     ];
   }
   const items: DropItem[] = [
+    { key: "reveal", label: t("fe.reveal"), icon: "folder-open" },
     { key: "copy-full", label: t("fe.copyFullPath"), icon: "copy" },
     { key: "copy-rel", label: t("fe.copyRelPath"), icon: "copy" },
     { key: "sep-p", label: "", separator: true },
@@ -117,20 +166,22 @@ const menuItems = computed(() => {
     { key: "sep", label: "", separator: true },
     { key: "delete", label: t("fe.delete"), icon: "trash-2", danger: true },
   ];
+  if (ui.multiSelected.size > 1 && ui.multiSelected.has(e.path)) {
+    items.push({
+      key: "batchDelete",
+      label: t("fe.batchDelete").replace("{}", String(ui.multiSelected.size)),
+      icon: "trash-2",
+      danger: true,
+    });
+  }
   return items;
 });
 
 const closeMenu = () => (menu.visible = false);
-onMounted(() => {
-  window.addEventListener("pointerdown", closeMenu);
-  window.addEventListener("emd-multi-select-changed", ((e: CustomEvent<Set<string>>) => {
-    multiSelected.value = e.detail;
-  }) as EventListener);
-});
+onMounted(() => window.addEventListener("pointerdown", closeMenu));
 onUnmounted(() => window.removeEventListener("pointerdown", closeMenu));
 
 function showMenu(ev: MouseEvent, entry: FsEntry | null) {
-  // 防御：行内右键即使未来某处漏了 .stop 冒泡上来，也不能覆盖行菜单为空白菜单
   if (!entry && (ev.target as HTMLElement | null)?.closest?.(".ft-row")) return;
   menu.x = ev.clientX;
   menu.y = ev.clientY;
@@ -146,28 +197,49 @@ async function onMenuSelect(key: string) {
       ui.openNewNote(e?.is_dir ? e.path : parentOf(e));
       break;
     case "new-canvas":
-      vault.newCanvas(e?.is_dir ? e.path : parentOf(e));
+      void vault.newCanvas(e?.is_dir ? e.path : parentOf(e));
       break;
     case "new-folder":
       openFolderDialog(e?.is_dir ? e.path : parentOf(e));
       break;
     case "import":
-      importHere(e?.is_dir ? e.path : parentOf(e));
+      void importHere(e?.is_dir ? e.path : parentOf(e));
+      break;
+    case "reveal":
+      if (e) {
+        try {
+          await api.revealInExplorer(e.path);
+        } catch (err) {
+          alert(String(err));
+        }
+      }
       break;
     case "duplicate":
       if (e) {
-        try { await api.duplicateFile(e.path); await vault.refreshParents(e.path); await indexStore.rebuild(); } catch (err) { alert(String(err)); }
+        try {
+          await api.duplicateFile(e.path);
+          await vault.refreshParents(e.path);
+          await indexStore.rebuild();
+        } catch (err) {
+          alert(String(err));
+        }
       }
       break;
     case "batchDelete":
-      if (multiSelected.value.size > 0) {
-        if (!confirm(`Delete ${multiSelected.value.size} files?`)) return;
+      if (ui.multiSelected.size > 0) {
+        if (!confirm(t("fe.batchDelete").replace("{}", String(ui.multiSelected.size)) + "?")) return;
         try {
-          await api.deleteFiles(Array.from(multiSelected.value));
-          for (const p of multiSelected.value) await vault.refreshParents(p);
-          multiSelected.value = new Set();
+          const paths = Array.from(ui.multiSelected);
+          await api.deleteFiles(paths);
+          for (const p of paths) {
+            editor.removePath(p);
+            await vault.refreshParents(p);
+          }
+          ui.clearMultiSelect();
           await indexStore.rebuild();
-        } catch (err) { alert(String(err)); }
+        } catch (err) {
+          alert(String(err));
+        }
       }
       break;
     case "copy-full":
@@ -184,7 +256,7 @@ async function onMenuSelect(key: string) {
       dialog.entry = e;
       break;
     case "delete":
-      deleteEntry(e);
+      void deleteEntry(e);
       break;
   }
 }
@@ -194,16 +266,17 @@ function openFolderDialog(parent: string | null) {
   dialog.parent = parent;
 }
 
-function openNewFolderDialog() {
-  openFolderDialog(null);
-}
-
-/** 导入外部 md/图片等文件到当前库根目录 */
+/** 导入外部 md/图片等文件到当前库 */
 async function importHere(folder?: string | null) {
   const { open } = await import("@tauri-apps/plugin-dialog");
   const files = await open({
     multiple: true,
-    filters: [{ name: t("fe.importFilter"), extensions: ["md", "markdown", "canvas", "png", "jpg", "jpeg", "gif", "webp", "svg", "pdf"] }],
+    filters: [
+      {
+        name: t("fe.importFilter"),
+        extensions: ["md", "markdown", "txt", "canvas", "png", "jpg", "jpeg", "gif", "webp", "svg", "pdf"],
+      },
+    ],
   });
   if (!files || (Array.isArray(files) && files.length === 0)) return;
   const paths = Array.isArray(files) ? files : [files];
@@ -239,8 +312,7 @@ async function confirmRename(name: string) {
   dialog.mode = "none";
   if (!entry) return;
   const newPath = await api.renamePath(entry.path, name);
-  // 修正编辑器与树
-  if (editor.activePath === entry.path) editor.renameSelf(newPath);
+  editor.renameSelf(newPath, entry.path);
   await vault.refreshParents(newPath);
   await indexStore.rebuild();
 }
@@ -249,7 +321,7 @@ async function deleteEntry(e: FsEntry | null) {
   if (!e) return;
   if (!confirm(`${tf("fe.confirmDel", { name: e.name })}`)) return;
   await api.deletePath(e.path);
-  if (editor.activePath === e.path) editor.reset();
+  editor.removePath(e.path);
   await vault.refreshParents(e.path);
   await indexStore.rebuild();
 }
@@ -257,8 +329,6 @@ async function deleteEntry(e: FsEntry | null) {
 
 <style scoped>
 .file-explorer {
-  /* ws-left 是 flex 容器：不设 flex:1 会被收缩成内容宽度，
-     右侧空白区域右键/点击都不归文件树管 */
   flex: 1 1 0%;
   min-width: 0;
   width: 100%;
@@ -266,6 +336,68 @@ async function deleteEntry(e: FsEntry | null) {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+}
+.fe-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  flex-shrink: 0;
+}
+.fe-filter-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  transition: border-color var(--anim-fast);
+}
+.fe-filter-wrap:focus-within {
+  border-color: var(--interactive-accent);
+}
+.fe-filter-ico {
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+.fe-filter {
+  flex: 1;
+  min-width: 0;
+  height: 22px !important;
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: var(--font-ui-smaller);
+}
+.fe-filter-x {
+  display: inline-flex;
+  color: var(--text-faint);
+}
+.fe-filter-x:hover {
+  color: var(--text-normal);
+}
+.fe-bar-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-s);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: background var(--anim-fast), color var(--anim-fast);
+}
+.fe-bar-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.fe-bar-btn.is-active {
+  color: var(--text-accent);
 }
 .fe-tree {
   flex: 1;

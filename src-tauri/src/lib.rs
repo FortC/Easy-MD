@@ -23,7 +23,10 @@ pub fn run() {
             }
             if let Some(file) = args.iter().skip(1).rev().find(|a| {
                 let l = a.to_lowercase();
-                l.ends_with(".md") || l.ends_with(".markdown") || l.ends_with(".canvas")
+                l.ends_with(".md")
+                    || l.ends_with(".markdown")
+                    || l.ends_with(".canvas")
+                    || l.ends_with(".txt")
             }) {
                 let _ = app.emit("os-open-file", file.clone());
             }
@@ -40,7 +43,10 @@ pub fn run() {
             let st = app.state::<state::AppState>();
             if let Some(file) = std::env::args().skip(1).rev().find(|a| {
                 let l = a.to_lowercase();
-                l.ends_with(".md") || l.ends_with(".markdown") || l.ends_with(".canvas")
+                l.ends_with(".md")
+                    || l.ends_with(".markdown")
+                    || l.ends_with(".canvas")
+                    || l.ends_with(".txt")
             }) {
                 if let Ok(mut pf) = st.pending_file.lock() {
                     *pf = Some(file);
@@ -55,9 +61,11 @@ pub fn run() {
             commands::vault::close_vault,
             commands::vault::forget_vault,
             commands::fsops::read_text_file,
+            commands::fsops::read_text_file_meta,
             commands::fsops::write_text_file,
             commands::fsops::detect_file_encoding,
             commands::fsops::write_text_file_as,
+            commands::fsops::reveal_in_explorer,
             commands::fsops::path_exists,
             commands::fsops::list_dir,
             commands::fsops::create_note,

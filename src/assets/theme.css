@@ -14,10 +14,11 @@
 
   /* 字号（Obsidian 默认：UI 13px，正文 16px） */
   --font-scale: 0.925;
+  --editor-zoom: 1;
   --font-ui-size: calc(13px * var(--font-scale));
   --font-ui-smaller: calc(11px * var(--font-scale));
   --font-ui-medium: calc(15px * var(--font-scale));
-  --font-text-size: calc(16px * var(--font-scale));
+  --font-text-size: calc(16px * var(--font-scale) * var(--editor-zoom));
 
   /* 圆角 */
   --radius-s: 4px;
@@ -26,7 +27,7 @@
   --radius-xl: 16px;
 
   /* 尺寸 */
-  --ribbon-width: 64px;
+  --ribbon-width: 48px;
   --titlebar-height: 40px;
   --statusbar-height: 24px;
   --input-height: 30px;
@@ -41,6 +42,30 @@
   --graph-node: #a882ff;
   --graph-line: rgba(255, 255, 255, 0.14);
   --graph-text: #b3b3b3;
+
+  /* 编辑器语法高亮与查找（Obsidian 暗色） */
+  --cm-heading: #e4e5e7;
+  --cm-keyword: #c586c0;
+  --cm-string: #98c379;
+  --cm-comment: #7a7e85;
+  --cm-number: #d19a66;
+  --cm-meta: #7aa2f7;
+  --cm-punct: #787878;
+  --cm-quote: #9aa0a6;
+  --cm-gutter-fg: #5c5c5c;
+  --cm-gutter-active-fg: #b8b8b8;
+  --cm-match-bg: rgba(235, 190, 50, 0.24);
+  --cm-match-active-bg: rgba(235, 160, 40, 0.48);
+  --cm-sel-match-bg: rgba(139, 108, 239, 0.24);
+  --cm-mark-bg: rgba(255, 208, 0, 0.28);
+
+  /* Callout 语义色 */
+  --callout-note: #5b9cf6;
+  --callout-tip: #4aa662;
+  --callout-warn: #e09f3e;
+  --callout-danger: #e93147;
+  --tb-close-hover: #e81123;
+  --tb-close-hover-fg: #ffffff;
 }
 
 /* ---------- 暗色（Obsidian 默认） ---------- */
@@ -96,6 +121,30 @@
   --graph-node: #a882ff;
   --graph-line: rgba(255, 255, 255, 0.14);
   --graph-text: #b3b3b3;
+
+  /* 编辑器语法高亮与查找（Obsidian 暗色） */
+  --cm-heading: #e4e5e7;
+  --cm-keyword: #c586c0;
+  --cm-string: #98c379;
+  --cm-comment: #7a7e85;
+  --cm-number: #d19a66;
+  --cm-meta: #7aa2f7;
+  --cm-punct: #787878;
+  --cm-quote: #9aa0a6;
+  --cm-gutter-fg: #5c5c5c;
+  --cm-gutter-active-fg: #b8b8b8;
+  --cm-match-bg: rgba(235, 190, 50, 0.24);
+  --cm-match-active-bg: rgba(235, 160, 40, 0.48);
+  --cm-sel-match-bg: rgba(139, 108, 239, 0.24);
+  --cm-mark-bg: rgba(255, 208, 0, 0.28);
+
+  /* Callout 语义色 */
+  --callout-note: #5b9cf6;
+  --callout-tip: #4aa662;
+  --callout-warn: #e09f3e;
+  --callout-danger: #e93147;
+  --tb-close-hover: #e81123;
+  --tb-close-hover-fg: #ffffff;
 }
 
 /* ---------- 亮色（Obsidian 默认） ---------- */
@@ -151,6 +200,30 @@
   --graph-node: #705dcf;
   --graph-line: rgba(0, 0, 0, 0.14);
   --graph-text: #6e6e6e;
+
+  /* 编辑器语法高亮与查找（Obsidian 亮色） */
+  --cm-heading: #1c1c1e;
+  --cm-keyword: #9c36b5;
+  --cm-string: #2b8a3e;
+  --cm-comment: #868e96;
+  --cm-number: #c05621;
+  --cm-meta: #1971c2;
+  --cm-punct: #999999;
+  --cm-quote: #5c6370;
+  --cm-gutter-fg: #a0a0a0;
+  --cm-gutter-active-fg: #444444;
+  --cm-match-bg: rgba(245, 190, 20, 0.32);
+  --cm-match-active-bg: rgba(235, 145, 20, 0.52);
+  --cm-sel-match-bg: rgba(139, 108, 239, 0.18);
+  --cm-mark-bg: rgba(255, 208, 0, 0.34);
+
+  /* Callout 语义色 */
+  --callout-note: #2f6fd6;
+  --callout-tip: #2b8a3e;
+  --callout-warn: #c77d14;
+  --callout-danger: #d92d42;
+  --tb-close-hover: #e81123;
+  --tb-close-hover-fg: #ffffff;
 }
 
 /* ---------- 基础重置与元素样式 ---------- */

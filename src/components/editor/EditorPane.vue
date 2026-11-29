@@ -1,9 +1,12 @@
 <template>
   <div class="editor-pane">
-    <!-- 头部：标题 + 全量格式工具 + 操作 -->
-    <div class="ep-header">
+    <!-- 多标签页栏（Notepad++ / Obsidian 风格） -->
+    <TabBar />
+
+    <!-- 头部：标题 + 紧凑图标格式栏（可折叠） + 视图切换 -->
+    <div v-if="editor.isOpen" class="ep-header">
       <div class="ep-title" :title="editor.activePath" @click="startRename">
-        <Icon :name="editor.isDirty ? 'pencil' : 'file-text'" :size="13" class="ep-title-icon" />
+        <Icon :name="editor.isMarkdown ? 'file-text' : 'file-code'" :size="13" class="ep-title-icon" />
         <input
           v-if="renaming"
           ref="renameInput"
@@ -19,77 +22,111 @@
         <Icon v-if="!renaming" name="pencil" :size="11" class="ep-rename-hint" :title="t('ed.renameHint')" />
       </div>
 
-      <!-- 格式工具：全量内联，窄窗口内部横向滚动 -->
-      <div v-if="editor.mode !== 'preview'" class="ep-format">
+      <!-- 格式工具：紧凑 Lucide 图标，悬停看功能与快捷键；支持一键隐藏 -->
+      <div
+        v-if="editor.isMarkdown && editor.mode !== 'preview' && settings.data.show_format_bar"
+        class="ep-format"
+      >
         <template v-for="b in formatBar" :key="b.key">
           <div v-if="b.key.startsWith('d:')" class="ep-f-sep" />
-          <button v-else class="ep-f-btn" :title="b.title" @mousedown.prevent @click="runFormat(b.key)">
-            {{ b.text }}
+          <button
+            v-else
+            class="ep-f-btn"
+            :title="b.title"
+            @mousedown.prevent
+            @click="runFormat(b.key)"
+          >
+            <Icon :name="b.icon!" :size="14" />
           </button>
         </template>
       </div>
       <div v-else class="ep-flex-spacer" />
 
       <div class="ep-actions">
-        <!-- 引用笔记：搜索并插入 [[ ]] 双链（与引用块 > 区分） -->
+        <!-- 文档内查找（Notepad++ / VS Code 快捷入口） -->
         <button
-          ref="citeBtn"
-          class="ep-txt-btn ep-cite-btn"
-          :class="{ 'is-open': citeOpen }"
-          :title="t('ed.cite')"
-          @pointerdown.stop
-          @click="citeOpen = !citeOpen"
+          class="ep-ico-btn"
+          :class="{ 'is-open': ui.findOpen }"
+          :title="t('ed.findBtn')"
+          @click="toggleFind"
         >
-          <Icon name="link" :size="12" />
-          {{ t("ed.citeTxt") }}
-        </button>
-        <button
-          ref="tplBtn"
-          class="ep-txt-btn"
-          :title="t('ed.tpl')"
-          @pointerdown.stop
-          @click="tplOpen = !tplOpen"
-        >
-          <Icon name="copy" :size="12" />
-          {{ t("ed.tplTxt") }}
-        </button>
-        <button
-          ref="tagBtn"
-          class="ep-txt-btn"
-          :title="t('ed.tag')"
-          @pointerdown.stop
-          @click="tagOpen = !tagOpen"
-        >
-          <Icon name="tag" :size="12" />
-          {{ t("ed.tagTxt") }}
+          <Icon name="search" :size="13" />
         </button>
 
-        <div class="ep-seg">
+        <!-- 格式栏显隐开关（纯写作无干扰） -->
+        <button
+          v-if="editor.isMarkdown && editor.mode !== 'preview'"
+          class="ep-ico-btn"
+          :class="{ 'is-open': settings.data.show_format_bar }"
+          :title="t('ed.toggleFmt')"
+          @click="toggleFormatBar"
+        >
+          <Icon name="type" :size="13" />
+        </button>
+
+        <template v-if="editor.isMarkdown">
+          <!-- 引用笔记 -->
           <button
-            v-for="m in modes"
-            :key="m.key"
-            class="ep-seg-btn"
-            :class="{ 'is-active': editor.mode === m.key }"
-            :title="m.title"
-            @click="editor.setMode(m.key)"
+            ref="citeBtn"
+            class="ep-txt-btn"
+            :class="{ 'is-open': citeOpen }"
+            :title="t('ed.cite')"
+            @pointerdown.stop
+            @click="citeOpen = !citeOpen"
           >
-            {{ m.label }}
+            <Icon name="link" :size="12" />
+            <span class="ep-btn-lbl">{{ t("ed.citeTxt") }}</span>
           </button>
-        </div>
+          <button
+            ref="tplBtn"
+            class="ep-txt-btn"
+            :class="{ 'is-open': tplOpen }"
+            :title="t('ed.tpl')"
+            @pointerdown.stop
+            @click="tplOpen = !tplOpen"
+          >
+            <Icon name="copy" :size="12" />
+            <span class="ep-btn-lbl">{{ t("ed.tplTxt") }}</span>
+          </button>
+          <button
+            ref="tagBtn"
+            class="ep-txt-btn"
+            :class="{ 'is-open': tagOpen }"
+            :title="t('ed.tag')"
+            @pointerdown.stop
+            @click="tagOpen = !tagOpen"
+          >
+            <Icon name="tag" :size="12" />
+            <span class="ep-btn-lbl">{{ t("ed.tagTxt") }}</span>
+          </button>
+
+          <div class="ep-seg">
+            <button
+              v-for="m in modes"
+              :key="m.key"
+              class="ep-seg-btn"
+              :class="{ 'is-active': editor.mode === m.key }"
+              :title="m.title"
+              @click="editor.setMode(m.key)"
+            >
+              {{ m.label }}
+            </button>
+          </div>
+        </template>
+
         <button
           ref="moreBtn"
-          class="ep-txt-btn"
+          class="ep-ico-btn"
           :class="{ 'is-open': menuOpen }"
           :title="t('ed.moreOps')"
           @pointerdown.stop
           @click="menuOpen = !menuOpen"
         >
-          <Icon name="more-horizontal" :size="12" />
-          {{ t("ed.moreTxt") }}
+          <Icon name="more-horizontal" :size="14" />
         </button>
       </div>
 
-      <!-- 引用笔记下拉：搜索 + 列表，选中插入 [[笔记名]] -->
+      <!-- 引用笔记下拉 -->
       <DropdownMenu :open="citeOpen" :anchor="citeBtn" align="right" :title="t('ed.cite')" @close="citeOpen = false">
         <div class="ep-cite-box" @pointerdown.stop>
           <input
@@ -167,33 +204,65 @@
       />
     </div>
 
-    <!-- 主体 -->
-    <div ref="bodyEl" class="ep-body" :class="`ep-${editor.mode}`">
+    <!-- 外部修改冲突提示横幅 -->
+    <div v-if="editor.externallyModified" class="ep-ext-banner">
+      <Icon name="alert-triangle" :size="14" class="ep-ext-ico" />
+      <span class="ep-ext-msg">{{ t("ed.extChanged") }}</span>
+      <button class="ep-ext-btn is-primary" @click="editor.reloadActiveFromDisk()">
+        {{ t("ed.extReload") }}
+      </button>
+      <button class="ep-ext-btn" @click="editor.dismissExternalChange()">
+        {{ t("ed.extKeep") }}
+      </button>
+    </div>
+
+    <!-- 主体（支持拖入图片） -->
+    <div
+      ref="bodyEl"
+      class="ep-body"
+      :class="`ep-${editor.mode}`"
+      @dragover.prevent
+      @drop.prevent="onDrop"
+    >
+      <!-- 文档内查找/替换浮条 & 跳转行弹窗 -->
+      <FindReplaceBar />
+
       <div
-        v-if="editor.mode !== 'preview'"
-        class="ep-source"
-        :style="editor.mode === 'split' ? { width: splitRatio + '%', flex: '0 0 auto' } : {}"
+        v-if="!editor.isOpen"
+        class="ep-empty"
       >
-        <SourceEditor v-if="editor.isOpen" />
-        <div v-else class="ep-empty">
-          <Icon name="file-text" :size="40" />
-          <p>{{ t("ed.emptyHint") }}</p>
+        <Icon name="file-text" :size="38" />
+        <p>{{ t("ed.emptyHint") }}</p>
+        <div class="ep-empty-actions">
           <button class="emd-btn emd-btn-accent" @click="ui.openNewNote()">
             <Icon name="file-plus" :size="13" /> {{ t("ed.newNote") }}
           </button>
+          <button class="emd-btn" @click="ui.openSearch('file')">
+            <Icon name="search" :size="13" /> {{ t("sp.file") }} (Ctrl+P)
+          </button>
         </div>
+        <div class="ep-empty-tips">{{ t("ed.emptyTips") }}</div>
       </div>
-      <div
-        v-if="editor.mode === 'split'"
-        class="ep-splitter"
-        :title="t('ed.splitter')"
-        @pointerdown.stop="startSplitDrag"
-        @dblclick="splitRatio = 50"
-      />
-      <div v-if="editor.mode !== 'source'" class="ep-preview">
-        <PreviewView v-if="editor.isOpen" @jump="onJump" />
-        <div v-else class="ep-empty"><Icon name="book" :size="40" /></div>
-      </div>
+
+      <template v-else>
+        <div
+          v-if="editor.mode !== 'preview'"
+          class="ep-source"
+          :style="editor.mode === 'split' ? { width: splitRatio + '%', flex: '0 0 auto' } : {}"
+        >
+          <SourceEditor />
+        </div>
+        <div
+          v-if="editor.mode === 'split' && editor.isMarkdown"
+          class="ep-splitter"
+          :title="t('ed.splitter')"
+          @pointerdown.stop="startSplitDrag"
+          @dblclick="splitRatio = 50"
+        />
+        <div v-if="editor.mode !== 'source' && editor.isMarkdown" class="ep-preview">
+          <PreviewView @jump="onJump" />
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -202,6 +271,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import Icon from "../common/Icon.vue";
 import DropdownMenu, { type DropItem } from "../common/DropdownMenu.vue";
+import TabBar from "./TabBar.vue";
+import FindReplaceBar from "./FindReplaceBar.vue";
 import SourceEditor from "./SourceEditor.vue";
 import PreviewView from "./PreviewView.vue";
 import { useEditorStore } from "../../stores/editor";
@@ -226,6 +297,20 @@ const menuOpen = ref(false);
 const moreBtn = ref<HTMLElement>();
 const bodyEl = ref<HTMLElement>();
 const splitRatio = ref(50);
+
+function toggleFind() {
+  if (ui.findOpen) {
+    ui.closeFind();
+    window.dispatchEvent(new CustomEvent("emd-find-clear"));
+  } else {
+    ui.openFind(false);
+  }
+}
+
+function toggleFormatBar() {
+  settings.data.show_format_bar = !settings.data.show_format_bar;
+  void settings.persist();
+}
 
 // ---- 模板下拉 ----
 const tplOpen = ref(false);
@@ -288,9 +373,11 @@ const tagBtn = ref<HTMLElement>();
 const tagInput = ref("");
 const tagSuggestions = computed(() => indexStore.tags.slice(0, 12));
 watch(tagOpen, (v) => {
-  if (v) nextTick(() => {
-    tagInput.value = "";
-  });
+  if (v) {
+    nextTick(() => {
+      tagInput.value = "";
+    });
+  }
 });
 function addTag() {
   const tg = tagInput.value.trim().replace(/^#/, "");
@@ -325,8 +412,9 @@ async function confirmRename() {
   renaming.value = false;
   if (!name || name === title.value) return;
   try {
-    const newPath = await api.renamePath(editor.activePath, name);
-    editor.renameSelf(newPath);
+    const oldPath = editor.activePath;
+    const newPath = await api.renamePath(oldPath, name);
+    editor.renameSelf(newPath, oldPath);
     await vault.refreshParents(newPath);
     await indexStore.rebuild();
   } catch (e) {
@@ -334,11 +422,11 @@ async function confirmRename() {
   }
 }
 
-const title = computed(() =>
-  editor.activePath
-    ? editor.activePath.split("/").pop()?.replace(/\.md$/i, "") || t("ed.noteWord")
-    : t("ed.notOpen"),
-);
+const title = computed(() => {
+  if (!editor.activePath) return t("ed.notOpen");
+  const base = editor.activePath.split("/").pop() || t("ed.noteWord");
+  return editor.isMarkdown ? base.replace(/\.(md|markdown)$/i, "") : base;
+});
 
 const modes = computed(() => [
   { key: "source" as const, label: t("ed.src"), title: t("ed.mSource") },
@@ -346,53 +434,89 @@ const modes = computed(() => [
   { key: "preview" as const, label: t("ed.read"), title: t("ed.mPreview") },
 ]);
 
-// ---------- 格式工具栏（全量内联，窄窗口横向滚动） ----------
+// ---------- 紧凑图标格式栏（Lucide SVG + 快捷键提示） ----------
 const formatBar = computed(() => [
-  { key: "h1", text: "H1", title: t("ed.fH1") },
-  { key: "h2", text: "H2", title: t("ed.fH2") },
-  { key: "h3", text: "H3", title: t("ed.fH3") },
-  { key: "d:1", text: "", title: "" },
-  { key: "bold", text: t("ed.fBold"), title: "Ctrl+B" },
-  { key: "italic", text: t("ed.fItalic"), title: "Ctrl+I" },
-  { key: "mark", text: t("ed.fMark"), title: "==" },
-  { key: "icode", text: t("ed.fCode"), title: "`" },
-  { key: "strike", text: t("ed.fStrike"), title: "~~" },
-  { key: "d:2", text: "", title: "" },
-  { key: "link", text: t("ed.fLink"), title: "" },
-  { key: "wikilink", text: t("ed.fWiki"), title: "[[ ]]" },
-  { key: "image", text: t("ed.fImage"), title: "" },
-  { key: "d:3", text: "", title: "" },
-  { key: "ul", text: t("ed.fList"), title: "" },
-  { key: "ol", text: t("ed.fOl"), title: "" },
-  { key: "task", text: t("ed.fTask"), title: "" },
-  { key: "taskdone", text: t("ed.fTaskDone"), title: "" },
-  { key: "quote", text: t("ed.fQuote"), title: "" },
-  { key: "d:4", text: "", title: "" },
-  { key: "indent", text: t("ed.fIndent"), title: "" },
-  { key: "outdent", text: t("ed.fOutdent"), title: "" },
-  { key: "table", text: t("ed.fTable"), title: "" },
-  { key: "hr", text: t("ed.fHr"), title: "" },
-  { key: "clearfmt", text: t("ed.fClear"), title: "" },
+  { key: "h1", icon: "heading-1", title: `${t("ed.fH1")} (Ctrl+1)` },
+  { key: "h2", icon: "heading-2", title: `${t("ed.fH2")} (Ctrl+2)` },
+  { key: "h3", icon: "heading-3", title: `${t("ed.fH3")} (Ctrl+3)` },
+  { key: "d:1", title: "" },
+  { key: "bold", icon: "bold", title: `${t("ed.fBold")} (Ctrl+B)` },
+  { key: "italic", icon: "italic", title: `${t("ed.fItalic")} (Ctrl+I)` },
+  { key: "strike", icon: "strikethrough", title: `${t("ed.fStrike")} (Ctrl+Shift+X)` },
+  { key: "mark", icon: "highlighter", title: `${t("ed.fMark")} (Ctrl+Shift+H)` },
+  { key: "icode", icon: "code", title: `${t("ed.fCode")} (Ctrl+\`)` },
+  { key: "codeblock", icon: "code-block", title: t("ed.fCodeBlock") },
+  { key: "d:2", title: "" },
+  { key: "link", icon: "external-link", title: `${t("ed.fLink")} (Ctrl+K)` },
+  { key: "image", icon: "image", title: t("ed.fImage") },
+  { key: "d:3", title: "" },
+  { key: "ul", icon: "list", title: t("ed.fList") },
+  { key: "ol", icon: "list-ordered", title: t("ed.fOl") },
+  { key: "task", icon: "check-square", title: t("ed.fTask") },
+  { key: "taskdone", icon: "list-checks", title: t("ed.fTaskDone") },
+  { key: "quote", icon: "quote", title: t("ed.fQuote") },
+  { key: "d:4", title: "" },
+  { key: "indent", icon: "indent", title: `${t("ed.fIndent")} (Tab)` },
+  { key: "outdent", icon: "outdent", title: `${t("ed.fOutdent")} (Shift+Tab)` },
+  { key: "table", icon: "table", title: t("ed.fTable") },
+  { key: "hr", icon: "minus", title: t("ed.fHr") },
+  { key: "clearfmt", icon: "eraser", title: t("ed.fClear") },
 ]);
 
 function runFormat(key: string) {
   window.dispatchEvent(new CustomEvent("emd-format", { detail: key }));
 }
 
-const menuItems = computed<DropItem[]>(() => [
-  { key: "aisum", label: t("ed.aiSum"), icon: "play" },
-  { key: "aiask", label: t("ed.aiAsk"), icon: "play" },
-  { key: "sep-ai", label: "", separator: true },
-  { key: "md", label: t("ed.expMd"), icon: "download", hint: t("ed.keepWiki") },
-  { key: "html", label: t("ed.expHtml"), icon: "download", hint: t("ed.singleFile") },
-  { key: "pdf", label: t("ed.expPdf"), icon: "download", hint: t("ed.printHint") },
-  { key: "sep-view", label: "", separator: true },
-  { key: "graph", label: t("ed.openGraph"), icon: "share-2", hint: "Ctrl+G" },
-  { key: "search", label: t("ed.searchAll"), icon: "search", hint: "Ctrl+Shift+F" },
-]);
+const menuItems = computed<DropItem[]>(() => {
+  const items: DropItem[] = [
+    { key: "find", label: t("cmd.find"), icon: "search", hint: "Ctrl+F" },
+    { key: "replace", label: t("cmd.replace"), icon: "sliders", hint: "Ctrl+H" },
+    { key: "goto", label: t("cmd.gotoLine"), icon: "hash", hint: "Ctrl+Shift+G" },
+    { key: "sep-ed", label: "", separator: true },
+    { key: "aisum", label: t("ed.aiSum"), icon: "play" },
+    { key: "aiask", label: t("ed.aiAsk"), icon: "play" },
+  ];
+  if (editor.isMarkdown) {
+    items.push(
+      { key: "sep-ai", label: "", separator: true },
+      { key: "md", label: t("ed.expMd"), icon: "download", hint: t("ed.keepWiki") },
+      { key: "html", label: t("ed.expHtml"), icon: "download", hint: t("ed.singleFile") },
+      { key: "pdf", label: t("ed.expPdf"), icon: "download", hint: t("ed.printHint") },
+    );
+  }
+  items.push(
+    { key: "sep-view", label: "", separator: true },
+    { key: "reveal", label: t("tab.reveal"), icon: "folder-open" },
+    { key: "graph", label: t("ed.openGraph"), icon: "share-2", hint: "Ctrl+G" },
+    { key: "search", label: t("ed.searchAll"), icon: "search", hint: "Ctrl+Shift+F" },
+  );
+  return items;
+});
 
 async function onMenuSelect(key: string) {
   menuOpen.value = false;
+  if (key === "find") {
+    ui.openFind(false);
+    return;
+  }
+  if (key === "replace") {
+    ui.openFind(true);
+    return;
+  }
+  if (key === "goto") {
+    ui.gotoLineOpen = true;
+    return;
+  }
+  if (key === "reveal") {
+    if (editor.activePath) {
+      try {
+        await api.revealInExplorer(editor.activePath);
+      } catch (e) {
+        alert(String(e));
+      }
+    }
+    return;
+  }
   if (key === "aisum") {
     if (!editor.isOpen) return;
     aiStore.openWith("");
@@ -415,7 +539,7 @@ async function onMenuSelect(key: string) {
     return;
   }
   if (key === "graph") {
-    if (editor.isDirty) editor.save();
+    if (editor.isDirty) await editor.save();
     ui.view = "graph";
   } else if (key === "search") {
     ui.openSearch("content");
@@ -450,11 +574,28 @@ async function onJump(target: { path?: string; anchor?: string; line?: number })
   });
 }
 
+// ---- 拖入图片直接入库并插入 Markdown 语法 ----
+async function onDrop(ev: DragEvent) {
+  if (!editor.isOpen || !editor.isMarkdown) return;
+  const files = ev.dataTransfer?.files;
+  if (!files || files.length === 0) return;
+  for (const file of Array.from(files)) {
+    if (!file.type.startsWith("image/")) continue;
+    try {
+      const ext = (file.name.split(".").pop() || "png").toLowerCase();
+      const buf = await file.arrayBuffer();
+      const rel = await api.saveImage(Array.from(new Uint8Array(buf)), ext);
+      if (editor.mode === "preview") editor.setMode("split");
+      editor.insertText(`![](<${rel}>)`);
+    } catch (e) {
+      console.error("拖入图片失败：", e);
+    }
+  }
+}
+
 // ---- 图片粘贴：容器层统一处理（capture，任何模式/焦点位置都生效） ----
-// 不放在 CodeMirror 里：保存图片的 await 期间组件可能因切模式/切笔记被销毁，
-// 旧实现 dispatch 到已销毁的 view 会静默丢失插入内容（图片入库但语法没进笔记）。
 function onBodyPaste(ev: ClipboardEvent) {
-  if (!editor.isOpen) return;
+  if (!editor.isOpen || !editor.isMarkdown) return;
   const items = ev.clipboardData?.items;
   if (!items) return;
   for (const item of Array.from(items)) {
@@ -467,9 +608,7 @@ function onBodyPaste(ev: ClipboardEvent) {
     file.arrayBuffer()
       .then(async (buf) => {
         const rel = await api.saveImage(Array.from(new Uint8Array(buf)), ext);
-        // 阅读模式下看不到源码，切到分屏让用户立即看到图片
         if (editor.mode === "preview") editor.setMode("split");
-        // <> 包裹：文件名带空格（Pasted image ….png）时裸目标不是合法链接语法
         editor.insertText(`![](<${rel}>)`);
       })
       .catch((e) => console.error("粘贴图片失败：", e));
@@ -497,14 +636,14 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-/* ---------- 头部（单行） ---------- */
+/* ---------- 头部（单行紧凑） ---------- */
 .ep-header {
-  height: 36px;
+  height: 34px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px 0 14px;
+  gap: 6px;
+  padding: 0 8px 0 12px;
   background: var(--background-secondary);
   border-bottom: 1px solid var(--background-modifier-border);
   overflow: hidden;
@@ -513,14 +652,15 @@ onUnmounted(() => {
 .ep-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 200px;
   overflow: hidden;
   color: var(--text-muted);
   cursor: text;
   border-radius: var(--radius-s);
-  padding: 3px 4px;
+  padding: 2px 5px;
   margin-left: -4px;
   transition: background var(--anim-fast);
   white-space: nowrap;
@@ -559,28 +699,27 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 .ep-dirty-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--interactive-accent);
   flex-shrink: 0;
 }
 .ep-flex-spacer {
   flex: 1 1 auto;
-  min-width: 10px;
+  min-width: 8px;
 }
 
-/* 格式按钮组：弹性中段，占满可用空间；窄窗口内部横向滚动 */
+/* 紧凑图标格式栏 */
 .ep-format {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   flex-wrap: nowrap;
-  padding: 0 4px 0 2px;
+  padding: 0 4px 0 6px;
   border-left: 1px solid var(--background-modifier-border);
-  margin-left: 6px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -589,16 +728,14 @@ onUnmounted(() => {
   display: none;
 }
 .ep-f-btn {
+  width: 24px;
   height: 24px;
-  padding: 0 7px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-s);
   color: var(--text-muted);
-  font-size: 12px;
-  white-space: nowrap;
   transition: background var(--anim-fast), color var(--anim-fast);
 }
 .ep-f-btn:hover {
@@ -608,28 +745,43 @@ onUnmounted(() => {
 .ep-f-sep {
   width: 1px;
   height: 14px;
-  margin: 0 4px;
+  margin: 0 3px;
   background: var(--background-modifier-border);
   flex-shrink: 0;
 }
 
-/* 右侧操作按钮：图标+文字 */
+/* 右侧操作按钮 */
 .ep-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
   padding-left: 4px;
 }
-.ep-txt-btn {
-  height: 26px;
-  padding: 0 8px;
+.ep-ico-btn {
+  width: 26px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
   border-radius: var(--radius-s);
   color: var(--text-muted);
-  font-size: 12px;
+  transition: background var(--anim-fast), color var(--anim-fast);
+}
+.ep-ico-btn:hover,
+.ep-ico-btn.is-open {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.ep-txt-btn {
+  height: 24px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
   white-space: nowrap;
   transition: background var(--anim-fast), color var(--anim-fast);
 }
@@ -647,13 +799,13 @@ onUnmounted(() => {
   padding: 2px;
 }
 .ep-seg-btn {
-  height: 22px;
-  padding: 0 9px;
+  height: 20px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
   border-radius: var(--radius-s);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-ui-smaller);
   white-space: nowrap;
   transition: background var(--anim-fast), color var(--anim-fast);
 }
@@ -663,6 +815,45 @@ onUnmounted(() => {
 .ep-seg-btn.is-active {
   background: var(--background-modifier-active-hover);
   color: var(--text-normal);
+}
+
+/* 外部修改冲突提示横幅 */
+.ep-ext-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--background-secondary-alt);
+  border-bottom: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-normal);
+  flex-shrink: 0;
+}
+.ep-ext-ico {
+  color: var(--callout-warn);
+  flex-shrink: 0;
+}
+.ep-ext-msg {
+  flex: 1;
+}
+.ep-ext-btn {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-s);
+  background: var(--interactive-normal);
+  color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
+  transition: background var(--anim-fast);
+}
+.ep-ext-btn:hover {
+  background: var(--interactive-hover);
+}
+.ep-ext-btn.is-primary {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.ep-ext-btn.is-primary:hover {
+  background: var(--interactive-accent-hover);
 }
 
 /* 下拉内嵌内容 */
@@ -747,15 +938,10 @@ onUnmounted(() => {
   color: var(--text-faint);
   font-size: var(--font-ui-smaller);
 }
-.ep-cite-btn {
-  color: var(--text-normal);
-}
-.ep-cite-btn:hover {
-  color: var(--text-normal);
-}
 
 /* ---------- 主体 ---------- */
 .ep-body {
+  position: relative;
   flex: 1 1 0;
   width: 100%;
   min-height: 0;
@@ -791,12 +977,22 @@ onUnmounted(() => {
   width: 2px;
 }
 .ep-empty {
+  flex: 1;
   height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 12px;
+  color: var(--text-faint);
+}
+.ep-empty-actions {
+  display: flex;
+  gap: 8px;
+}
+.ep-empty-tips {
+  margin-top: 4px;
+  font-size: var(--font-ui-smaller);
   color: var(--text-faint);
 }
 </style>

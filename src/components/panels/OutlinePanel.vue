@@ -1,13 +1,17 @@
 <template>
   <div class="outline-panel">
-    <div class="emd-panel-header"><span>{{ t("ol.title") }}</span></div>
+    <div class="emd-panel-header">
+      <span>{{ t("ol.title") }}</span>
+      <span v-if="headings.length" class="ol-count">{{ headings.length }}</span>
+    </div>
     <div class="ol-list">
       <div
         v-for="(h, i) in headings"
         :key="i"
         class="emd-tree-item"
+        :class="{ 'is-active': i === activeIdx }"
         :style="{ paddingLeft: 6 + (h.level - 1) * 12 + 'px' }"
-        @click="gotoLine(h.line)"
+        @click="jumpTo(h)"
       >
         <span class="ol-text">{{ h.text || t("ol.emptyHeading") }}</span>
       </div>
@@ -24,16 +28,26 @@ import { t } from "../../i18n";
 
 const editor = useEditorStore();
 const headings = computed(() =>
-  editor.activePath ? parseHeadings(editor.content) : [],
+  editor.activePath && editor.isMarkdown ? parseHeadings(editor.content) : [],
 );
 
-function gotoLine(line: number) {
+/** 根据当前光标所在行高亮对应的大纲章节 */
+const activeIdx = computed(() => {
+  const curLine0 = editor.cursorLine - 1;
+  let idx = -1;
+  for (let i = 0; i < headings.value.length; i++) {
+    if (headings.value[i].line <= curLine0) idx = i;
+    else break;
+  }
+  return idx;
+});
+
+function jumpTo(h: { text: string; line: number }) {
   if (editor.mode === "preview") {
-    // 阅读模式无源码行可跳，切换到分屏后跳
-    editor.setMode("split");
-    setTimeout(() => window.dispatchEvent(new CustomEvent("emd-goto-line", { detail: line })), 80);
+    // 阅读模式下直接平滑滚动到对应标题，不强行打断阅读状态
+    window.dispatchEvent(new CustomEvent("emd-goto-anchor", { detail: h.text }));
   } else {
-    window.dispatchEvent(new CustomEvent("emd-goto-line", { detail: line }));
+    window.dispatchEvent(new CustomEvent("emd-goto-line", { detail: h.line }));
   }
 }
 </script>
@@ -44,6 +58,10 @@ function gotoLine(line: number) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+.ol-count {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
 }
 .ol-list {
   flex: 1;

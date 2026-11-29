@@ -44,6 +44,16 @@ pub struct AppSettings {
     pub os_open_mode: String,
     /// 窗口关闭行为：ask = 每次询问 | tray = 最小化到托盘 | exit = 退出程序
     pub close_action: String,
+    /// 编辑器：显示行号
+    pub show_line_numbers: bool,
+    /// 编辑器：自动换行
+    pub word_wrap: bool,
+    /// 编辑器：显示格式工具栏
+    pub show_format_bar: bool,
+    /// 编辑器：源码使用等宽字体
+    pub editor_font_mono: bool,
+    /// 编辑器：缩进空格数（2 或 4）
+    pub tab_size: u8,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -113,6 +123,11 @@ impl Default for AppSettings {
             log_template_name: String::new(),
             os_open_mode: "ask".into(),
             close_action: "ask".into(),
+            show_line_numbers: true,
+            word_wrap: true,
+            show_format_bar: true,
+            editor_font_mono: false,
+            tab_size: 2,
         }
     }
 }

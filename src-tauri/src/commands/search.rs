@@ -83,7 +83,8 @@ pub fn search_content(
             if meta.len() > 2 * 1024 * 1024 {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&full) else { continue };
+            let Ok(bytes) = std::fs::read(&full) else { continue };
+            let (text, _) = super::fsops::decode_bytes(&bytes);
             for (i, line) in text.lines().enumerate() {
                 if line.to_lowercase().contains(&q) {
                     let trimmed = line.trim();

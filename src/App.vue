@@ -9,7 +9,7 @@
         <div class="oc-header">
           <svg viewBox="0 0 48 48" width="40" height="40" class="oc-logo">
             <rect x="4" y="4" width="40" height="40" rx="10" fill="var(--interactive-accent)" />
-            <path d="M17 14h4v20h-4zM17 14h14v4H17zM17 23h11v4H17zM17 30h14v4H17z" fill="#fff" />
+            <path d="M17 14h4v20h-4zM17 14h14v4H17zM17 23h11v4H17zM17 30h14v4H17z" fill="var(--text-on-accent)" />
           </svg>
           <div class="oc-header-text">
             <div class="oc-title">EasyMD</div>
@@ -71,7 +71,7 @@
         <div class="oc-header">
           <svg viewBox="0 0 48 48" width="40" height="40" class="oc-logo">
             <rect x="4" y="4" width="40" height="40" rx="10" fill="var(--interactive-accent)" />
-            <path d="M17 14h4v20h-4zM17 14h14v4H17zM17 23h11v4H17zM17 30h14v4H17z" fill="#fff" />
+            <path d="M17 14h4v20h-4zM17 14h14v4H17zM17 23h11v4H17zM17 30h14v4H17z" fill="var(--text-on-accent)" />
           </svg>
           <div class="oc-header-text">
             <div class="oc-title">EasyMD</div>
@@ -140,28 +140,51 @@ const editor = useEditorStore();
 const ui = useUiStore();
 const sync = useSyncStore();
 
+let syncTimer: ReturnType<typeof setInterval> | null = null;
+let lastAutoSyncAt = Date.now();
+const onOpenOsFileEvent = (e: Event) => openOsFile((e as CustomEvent<string>).detail);
+
 onMounted(async () => {
   await settings.init();
   await sync.init();
   applyCssSnippets();
   window.addEventListener("emd-snippets-changed", applyCssSnippets);
+  window.addEventListener("emd-open-os-file", onOpenOsFileEvent);
 
-  // 定时同步（settings.sync_interval_minutes > 0 时启用）
-  setInterval(() => {
+  // 定时同步（严格按 settings.sync_interval_minutes 间隔触发，卸载时清理）
+  syncTimer = setInterval(() => {
     const min = settings.data.sync_interval_minutes;
-    if (min > 0 && vault.opened && !sync.running && settings.data.active_mcp) {
-      sync.syncNow();
+    if (
+      min > 0 &&
+      vault.opened &&
+      !sync.running &&
+      settings.data.active_mcp &&
+      Date.now() - lastAutoSyncAt >= min * 60_000
+    ) {
+      lastAutoSyncAt = Date.now();
+      void sync.syncNow();
     }
-  }, 60_000);
+  }, 30_000);
 
-  // 索引增量事件：镜像更新 + 刷新文件树受影响目录
+  // 索引增量事件：镜像更新 + 刷新文件树 + 已打开标签的外部变更热重载
   api.onVaultChanged((payload) => {
     notesIndex.applyVaultChanged(payload);
+    for (const u of payload.updated) {
+      void editor.onExternalChanged(u.path);
+    }
+    for (const a of payload.assets_added) {
+      void editor.onExternalChanged(a);
+    }
+    for (const r of [...payload.removed, ...payload.assets_removed]) {
+      editor.removePath(r);
+    }
     for (const rel of [
       ...payload.updated.map((u) => u.path),
       ...payload.removed,
       ...payload.canvas_changed,
       ...payload.graph_changed,
+      ...payload.assets_added,
+      ...payload.assets_removed,
     ]) {
       vault.refreshParents(rel);
     }
@@ -195,6 +218,12 @@ onMounted(async () => {
       await settings.persist();
     }
   }
+});
+
+onUnmounted(() => {
+  if (syncTimer) clearInterval(syncTimer);
+  window.removeEventListener("emd-snippets-changed", applyCssSnippets);
+  window.removeEventListener("emd-open-os-file", onOpenOsFileEvent);
 });
 
 /** 打开模式选择弹窗状态 */
@@ -265,36 +294,103 @@ async function fallbackOpen() {
   }
 }
 
-// ---- 全局快捷键 ----
+// ---- 全局快捷键（Obsidian + Notepad++ 习惯融合） ----
 function onKeydown(e: KeyboardEvent) {
+  if (!vault.opened) return;
+
+  // F1：命令面板；F11：专注模式
+  if (e.key === "F1" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    ui.openSearch("command");
+    return;
+  }
+  if (e.key === "F11" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    ui.toggleFocusMode();
+    return;
+  }
+  // Alt+Z：切换自动换行（Notepad++ / VS Code 习惯）
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    settings.data.word_wrap = !settings.data.word_wrap;
+    void settings.persist();
+    return;
+  }
+
   const ctrl = e.ctrlKey || e.metaKey;
   if (!ctrl || e.altKey) return;
+
+  // Ctrl+Tab / Ctrl+Shift+Tab：标签页轮切
+  if (e.key === "Tab") {
+    if (editor.tabs.length > 1) {
+      e.preventDefault();
+      editor.switchTab(e.shiftKey ? -1 : 1);
+    }
+    return;
+  }
+
   const key = e.key.toLowerCase();
-  if (key === "e") {
+  if (key === "e" && !e.shiftKey) {
     e.preventDefault();
     editor.cycleMode();
+  } else if (key === "p" && e.shiftKey) {
+    e.preventDefault();
+    ui.openSearch("command");
   } else if (key === "p" && !e.shiftKey) {
     e.preventDefault();
     ui.openSearch("file");
   } else if (key === "f" && e.shiftKey) {
     e.preventDefault();
     ui.openSearch("content");
-  } else if (key === "n") {
+  } else if (key === "f" && !e.shiftKey && !e.defaultPrevented && ui.view === "editor" && editor.isOpen) {
+    e.preventDefault();
+    ui.openFind(false);
+  } else if (key === "h" && !e.shiftKey && !e.defaultPrevented && ui.view === "editor" && editor.isOpen) {
+    e.preventDefault();
+    ui.openFind(true);
+  } else if (key === "g" && e.shiftKey && ui.view === "editor" && editor.isOpen) {
+    e.preventDefault();
+    ui.gotoLineOpen = true;
+  } else if (key === "g" && !e.shiftKey) {
+    e.preventDefault();
+    if (editor.isDirty) void editor.save();
+    ui.view = ui.view === "graph" ? "editor" : "graph";
+  } else if (key === "w" && !e.shiftKey && ui.view === "editor" && editor.activePath) {
+    e.preventDefault();
+    void editor.closeTab(editor.activePath);
+  } else if (key === "t" && e.shiftKey) {
+    e.preventDefault();
+    void editor.reopenClosedTab();
+  } else if (key === "\\" && !e.shiftKey) {
+    e.preventDefault();
+    ui.toggleLeftSidebar();
+  } else if (key === "r" && e.shiftKey) {
+    e.preventDefault();
+    ui.toggleRightSidebar();
+  } else if (key === "=" || key === "+") {
+    e.preventDefault();
+    editor.zoomIn();
+  } else if (key === "-") {
+    e.preventDefault();
+    editor.zoomOut();
+  } else if (key === "0") {
+    e.preventDefault();
+    editor.resetZoom();
+  } else if (key === "n" && !e.shiftKey) {
     e.preventDefault();
     ui.openNewNote();
-  } else if (key === "d") {
+  } else if (key === "d" && !e.shiftKey) {
     e.preventDefault();
     openDailyNote();
-  } else if (key === "g") {
-    e.preventDefault();
-    if (editor.isDirty) editor.save();
-    ui.view = ui.view === "graph" ? "editor" : "graph";
   } else if (key === ",") {
     e.preventDefault();
     ui.settingsOpen = true;
-  } else if (key === "s") {
+  } else if (key === "s" && e.shiftKey) {
     e.preventDefault();
-    editor.save();
+    void editor.saveAll();
+  } else if (key === "s" && !e.shiftKey) {
+    e.preventDefault();
+    void editor.save();
   }
 }
 
@@ -309,9 +405,9 @@ onMounted(async () => {
   const win = getCurrentWindow();
   unlistenClose = await win.onCloseRequested(async (ev) => {
     ev.preventDefault();
-    if (editor.isDirty) {
+    if (editor.hasAnyDirty) {
       try {
-        await editor.save();
+        await editor.saveAll();
       } catch (e) {
         console.error("关窗前保存失败：", e);
       }
@@ -337,9 +433,9 @@ onUnmounted(() => unlistenClose?.());
 let unlistenTrayQuit: (() => void) | null = null;
 onMounted(async () => {
   unlistenTrayQuit = await api.onTrayQuit(async () => {
-    if (editor.isDirty) {
+    if (editor.hasAnyDirty) {
       try {
-        await editor.save();
+        await editor.saveAll();
       } catch (e) {
         console.error("退出前保存失败：", e);
       }

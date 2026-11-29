@@ -1,6 +1,14 @@
 <template>
   <div class="titlebar">
     <div class="titlebar-left">
+      <button
+        class="tb-ico-btn"
+        :class="{ 'is-active': ui.leftVisible && !ui.focusMode }"
+        :title="t('fe.toggleLeft')"
+        @click="ui.toggleLeftSidebar()"
+      >
+        <Icon name="panel-left" :size="14" />
+      </button>
       <span class="titlebar-name">EasyMD</span>
       <button
         v-if="vaultName"
@@ -24,7 +32,7 @@
       @close="vaultMenuOpen = false"
     >
       <button
-        v-for="v in vaultList"
+        v-for="v in vault.vaultList"
         :key="v.path"
         class="tb-vault-item"
         :class="{ 'is-current': v.path === vault.root }"
@@ -34,22 +42,43 @@
         <span class="tb-vault-name">{{ v.name }}</span>
       </button>
       <div class="emd-dd-sep" />
-      <button class="tb-vault-item" @click="vaultMenuOpen = false; ui.view = 'editor'; vault.close()">
+      <button class="tb-vault-item" @click="backToPicker">
         <Icon name="external-link" :size="13" />
         <span>{{ t("vs.back") }}</span>
       </button>
     </DropdownMenu>
 
-    <!-- 全局搜索入口：点击唤起搜索面板 -->
+    <!-- 全局搜索/命令入口 -->
     <div class="titlebar-search" data-tauri-drag-region>
-      <div class="ts-box" :title="t('tb.searchTitle')" @pointerdown.stop @click="openSearch">
+      <div class="ts-box" :title="t('tb.cmdHint')" @pointerdown.stop @click="openSearch">
         <Icon name="search" :size="13" />
         <span class="ts-hint">{{ t("tb.searchHint") }}</span>
-        <span class="ts-kbd">Ctrl+Shift+F</span>
+        <span class="ts-kbd">Ctrl+P</span>
       </div>
     </div>
 
     <div class="titlebar-drag" data-tauri-drag-region />
+
+    <div class="titlebar-right-tools">
+      <button
+        class="tb-ico-btn"
+        :class="{ 'is-active': ui.focusMode }"
+        :title="ui.focusMode ? t('ed.focusOff') : t('ed.focusOn')"
+        @click="ui.toggleFocusMode()"
+      >
+        <Icon :name="ui.focusMode ? 'minimize-2' : 'maximize-2'" :size="13" />
+      </button>
+      <button
+        v-if="ui.view === 'editor'"
+        class="tb-ico-btn"
+        :class="{ 'is-active': ui.rightVisible && !ui.focusMode }"
+        :title="ui.rightVisible ? t('ws.collapse') : t('ws.expand')"
+        @click="ui.toggleRightSidebar()"
+      >
+        <Icon name="panel-right" :size="14" />
+      </button>
+    </div>
+
     <div class="titlebar-controls">
       <button class="tb-btn" :title="t('tb.min')" @click="minimize">
         <Icon name="minus" :size="14" />
@@ -70,15 +99,15 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import Icon from "./Icon.vue";
 import DropdownMenu from "./DropdownMenu.vue";
 import { useVaultStore } from "../../stores/vault";
+import { useEditorStore } from "../../stores/editor";
 import { useUiStore } from "../../stores/ui";
 import { t } from "../../i18n";
-import type { VaultEntry } from "../../types";
 
 const vault = useVaultStore();
+const editor = useEditorStore();
 const ui = useUiStore();
 const vaultMenuOpen = ref(false);
 const vaultBtn = ref<HTMLElement>();
-const vaultList = ref<VaultEntry[]>([]);
 
 const vaultName = computed(() => {
   if (!vault.opened || !vault.root) return "";
@@ -88,13 +117,13 @@ const vaultName = computed(() => {
 
 onMounted(async () => {
   await vault.loadVaultList();
-  vaultList.value = vault.vaultList;
 });
 
 async function switchVault(path: string) {
   vaultMenuOpen.value = false;
   if (path === vault.root) return;
   try {
+    if (editor.hasAnyDirty) await editor.saveAll();
     if (vault.opened) await vault.close();
     await vault.open(path);
   } catch (e) {
@@ -102,8 +131,15 @@ async function switchVault(path: string) {
   }
 }
 
+async function backToPicker() {
+  vaultMenuOpen.value = false;
+  if (editor.hasAnyDirty) await editor.saveAll();
+  ui.view = "editor";
+  await vault.close();
+}
+
 function openSearch() {
-  ui.openSearch("content");
+  ui.openSearch("file");
 }
 
 const win = getCurrentWindow();
@@ -126,7 +162,7 @@ const closeWin = () => win.close();
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 12px;
+  padding: 0 10px;
   color: var(--text-muted);
   font-size: var(--font-ui-size);
   flex-shrink: 0;
@@ -140,7 +176,7 @@ const closeWin = () => win.close();
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 3px 10px;
+  padding: 2px 9px;
   border-radius: var(--radius-s);
   font-size: var(--font-ui-size);
   font-weight: 600;
@@ -223,7 +259,30 @@ const closeWin = () => win.close();
   white-space: nowrap;
 }
 .titlebar-drag {
-  flex: 0 1 40px;
+  flex: 0 1 20px;
+}
+.titlebar-right-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+}
+.tb-ico-btn {
+  width: 28px;
+  height: 26px;
+  border-radius: var(--radius-s);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background var(--anim-fast), color var(--anim-fast);
+}
+.tb-ico-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.tb-ico-btn.is-active {
+  color: var(--text-accent);
 }
 .titlebar-controls {
   display: flex;
@@ -241,7 +300,7 @@ const closeWin = () => win.close();
   color: var(--text-normal);
 }
 .tb-close:hover {
-  background: #e81123;
-  color: #fff;
+  background: var(--tb-close-hover);
+  color: var(--tb-close-hover-fg);
 }
 </style>

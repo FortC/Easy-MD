@@ -11,6 +11,7 @@ import type {
   OpenVaultResult,
   ResolveResult,
   TagCount,
+  TextFileMeta,
   VaultChangedPayload,
   VaultEntry,
 } from "../types";
@@ -25,12 +26,14 @@ export const api = {
 
   // ---- 文件 ----
   readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
+  readTextFileMeta: (path: string) => invoke<TextFileMeta>("read_text_file_meta", { path }),
   writeTextFile: (path: string, content: string) =>
     invoke<void>("write_text_file", { path, content }),
   detectFileEncoding: (path: string) => invoke<string>("detect_file_encoding", { path }),
   fetchExternalImage: (url: string) => invoke<string>("fetch_external_image", { url }),
   writeTextFileAs: (path: string, content: string, encoding: string) =>
     invoke<void>("write_text_file_as", { path, content, encoding }),
+  revealInExplorer: (path: string) => invoke<void>("reveal_in_explorer", { path }),
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
   listDir: (path: string | null) => invoke<FsEntry[]>("list_dir", { path }),
   createNote: (folder: string | null, title: string, content?: string) =>

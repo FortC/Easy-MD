@@ -287,20 +287,19 @@ md.renderer.renderToken = function (tokens, idx, options) {
   return renderTokenOrig.call(this, tokens, idx, options);
 };
 
-// 代码围栏有自带渲染规则（忽略 attrs），包一层把锚点注入 <pre>
+// 代码围栏：注入源行号锚点 + 顶部语言标签与一键复制按钮
 const fenceOrig = md.renderer.rules.fence;
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   const token = tokens[idx];
+  const lang = (token.info || "").trim().split(/\s+/)[0] || "";
   const html = (fenceOrig as NonNullable<typeof fenceOrig>).call(
     md.renderer, tokens, idx, options, env, self,
   );
-  if (token.map) {
-    return html.replace(
-      "<pre>",
-      `<pre data-ls="${token.map[0] + LINE_OFFSET}" data-le="${token.map[1] + LINE_OFFSET}">`,
-    );
-  }
-  return html;
+  const lsAttr = token.map
+    ? ` data-ls="${token.map[0] + LINE_OFFSET}" data-le="${token.map[1] + LINE_OFFSET}"`
+    : "";
+  const langHtml = lang ? `<span class="md-code-lang">${escHtml(lang)}</span>` : `<span class="md-code-lang"></span>`;
+  return `<div class="md-code-wrap"${lsAttr}><div class="md-code-bar">${langHtml}<button type="button" class="md-code-copy" data-copy-code="1">${escHtml(t("ed.codeCopy"))}</button></div>${html}</div>`;
 };
 
 // ---------- 默认规则绑定（渲染时机注入 resolve 上下文） ----------
@@ -358,11 +357,38 @@ export function renderMarkdown(content: string, opts: RenderOpts): string {
     LINE_OFFSET = fm.bodyStartLine;
     const body = fixImageDests(fm.body);
     let html = md.render(body);
-    // 任务列表复选框
+    // 任务列表复选框（兼容带 data-ls/data-le 属性的 <li> 与松散列表 <p>，并绑定源行号支持点击勾选）
     html = html.replace(
-      /<li>(\s*)\[([ xX])\]\s/g,
-      (_all, sp, mark) =>
-        `<li><input type="checkbox" class="md-task" disabled ${mark.trim() ? "checked" : ""}>${sp ? "" : " "}`,
+      /<li([^>]*)>(\s*(?:<p[^>]*>)?\s*)\[([ xX])\]\s/g,
+      (_all, liAttrs: string, lead: string, mark: string) => {
+        const lsMatch = /data-ls="(\d+)"/.exec(liAttrs);
+        const lineAttr = lsMatch ? ` data-task-line="${lsMatch[1]}"` : "";
+        const checked = mark.trim() ? " checked" : "";
+        const cls = mark.trim() ? "md-task-item is-done" : "md-task-item";
+        const mergedAttrs = liAttrs.includes("class=")
+          ? liAttrs.replace(/class="([^"]*)"/, `class="$1 ${cls}"`)
+          : `${liAttrs} class="${cls}"`;
+        return `<li${mergedAttrs}>${lead}<input type="checkbox" class="md-task"${lineAttr}${checked}> `;
+      },
+    );
+    // Obsidian / GitHub 风格 Callout（> [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]）
+    const calloutLabels: Record<string, { cls: string; key: string }> = {
+      NOTE: { cls: "note", key: "co.note" },
+      INFO: { cls: "note", key: "co.note" },
+      TIP: { cls: "tip", key: "co.tip" },
+      IMPORTANT: { cls: "note", key: "co.important" },
+      WARNING: { cls: "warn", key: "co.warning" },
+      CAUTION: { cls: "danger", key: "co.caution" },
+      DANGER: { cls: "danger", key: "co.caution" },
+    };
+    html = html.replace(
+      /<blockquote([^>]*)>\s*<p([^>]*)>\[!(NOTE|INFO|TIP|IMPORTANT|WARNING|CAUTION|DANGER)\]([^\n<]*)(?:\n|<br\s*\/?>)?([\s\S]*?)<\/p>/gi,
+      (_all, bqAttrs: string, pAttrs: string, kindRaw: string, customTitle: string, rest: string) => {
+        const meta = calloutLabels[kindRaw.toUpperCase()] || calloutLabels.NOTE;
+        const heading = customTitle.trim() || t(meta.key);
+        const bodyP = rest.trim() ? `<p${pAttrs}>${rest}</p>` : "";
+        return `<blockquote${bqAttrs} class="md-callout md-callout-${meta.cls}"><div class="md-callout-title">${heading}</div>${bodyP}`;
+      },
     );
     return html;
   } finally {
@@ -471,11 +497,25 @@ export function slugify(text: string): string {
   );
 }
 
-/** 行内标题解析（大纲面板用） */
+/** 行内标题解析（大纲面板用；自动跳过围栏代码块内的 # 注释） */
 export function parseHeadings(text: string): { level: number; text: string; line: number }[] {
   const { body, bodyStartLine } = stripFrontmatter(text);
   const out: { level: number; text: string; line: number }[] = [];
+  let inFence = false;
+  let fenceChar = "";
   body.split("\n").forEach((line, i) => {
+    const trimmed = line.trimStart();
+    if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+      const ch = trimmed[0];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = ch;
+      } else if (ch === fenceChar) {
+        inFence = false;
+      }
+      return;
+    }
+    if (inFence) return;
     const m = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/.exec(line);
     if (m) {
       out.push({

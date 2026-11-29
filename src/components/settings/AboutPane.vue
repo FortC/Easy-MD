@@ -39,8 +39,8 @@ import Icon from "../common/Icon.vue";
 import { t } from "../../i18n";
 import pkg from "../../../package.json";
 
-const AUTHOR = "clb";
-const EMAIL = "lamthebest@foxmail.com";
+const AUTHOR = "Caoyuhao";
+const EMAIL = "1245507952@qq.com";
 const REPO = "https://github.com/FortC/Easy-MD";
 
 // 与 PreviewView 外链一致：走 window.open 由系统默认浏览器打开
