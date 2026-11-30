@@ -54,6 +54,12 @@ pub struct AppSettings {
     pub editor_font_mono: bool,
     /// 编辑器：缩进空格数（2 或 4）
     pub tab_size: u8,
+    /// 启动时自动检查灰度更新
+    pub auto_check_update: bool,
+    /// 更新通道：stable | beta
+    pub update_channel: String,
+    /// 自建发布服务公开只读 HTTPS 基址（不含尾部斜杠）
+    pub update_base_url: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -128,6 +134,9 @@ impl Default for AppSettings {
             show_format_bar: true,
             editor_font_mono: false,
             tab_size: 2,
+            auto_check_update: true,
+            update_channel: "stable".into(),
+            update_base_url: "https://www.clblog.online/dl".into(),
         }
     }
 }

@@ -131,6 +131,7 @@ import { useNotesIndexStore } from "./stores/notesIndex";
 import { useEditorStore } from "./stores/editor";
 import { useUiStore } from "./stores/ui";
 import { useSyncStore } from "./stores/sync";
+import { useUpdaterStore } from "./stores/updater";
 import { openDailyNote } from "./lib/actions";
 
 const settings = useSettingsStore();
@@ -139,14 +140,21 @@ const notesIndex = useNotesIndexStore();
 const editor = useEditorStore();
 const ui = useUiStore();
 const sync = useSyncStore();
+const updater = useUpdaterStore();
 
 let syncTimer: ReturnType<typeof setInterval> | null = null;
+let updateCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let lastAutoSyncAt = Date.now();
 const onOpenOsFileEvent = (e: Event) => openOsFile((e as CustomEvent<string>).detail);
 
 onMounted(async () => {
   await settings.init();
   await sync.init();
+  void updater.init();
+  // 启动后延迟 4 秒静默检查灰度更新（零启动阻塞）
+  updateCheckTimer = setTimeout(() => {
+    if (settings.data.auto_check_update) void updater.check(true);
+  }, 4000);
   applyCssSnippets();
   window.addEventListener("emd-snippets-changed", applyCssSnippets);
   window.addEventListener("emd-open-os-file", onOpenOsFileEvent);
@@ -222,6 +230,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (syncTimer) clearInterval(syncTimer);
+  if (updateCheckTimer) clearTimeout(updateCheckTimer);
   window.removeEventListener("emd-snippets-changed", applyCssSnippets);
   window.removeEventListener("emd-open-os-file", onOpenOsFileEvent);
 });

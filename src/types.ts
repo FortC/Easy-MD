@@ -132,6 +132,56 @@ export interface AppSettings {
   editor_font_mono: boolean;
   /** 编辑器：缩进空格数（2 或 4） */
   tab_size: number;
+  /** 启动时自动检查灰度更新 */
+  auto_check_update: boolean;
+  /** 更新通道：stable | beta */
+  update_channel: string;
+  /** 自建发布服务公开只读 HTTPS 基址 */
+  update_base_url: string;
+}
+
+export interface UpdateClientInfo {
+  current_version: string;
+  app_id: string;
+  platform: string;
+  channel: string;
+  cohort: number;
+  base_url: string;
+  auto_check: boolean;
+}
+
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  channel: string;
+  cohort: number;
+  rollout_percent: number;
+  eligible: boolean;
+  has_update: boolean;
+  notes: string;
+  published_at: string;
+  total_size: number;
+  manifest_path: string;
+  installer_url: string | null;
+}
+
+export interface UpdateProgressPayload {
+  phase: "scanning" | "downloading" | "verifying" | "applying" | string;
+  done: number;
+  total: number;
+  downloaded_bytes: number;
+  reused_bytes: number;
+  total_bytes: number;
+  percent: number;
+}
+
+export interface UpdateApplyResult {
+  mode: "incremental_restart" | "manual_installer" | string;
+  version: string;
+  downloaded_bytes: number;
+  reused_bytes: number;
+  total_bytes: number;
+  installer_url: string | null;
 }
 
 export type OsOpenMode = "ask" | "vault" | "temp";
@@ -166,6 +216,9 @@ export const defaultSettings = (): AppSettings => ({
   show_format_bar: true,
   editor_font_mono: false,
   tab_size: 2,
+  auto_check_update: true,
+  update_channel: "stable",
+  update_base_url: "https://www.clblog.online/dl",
 });
 
 /** vault-changed 事件载荷 */

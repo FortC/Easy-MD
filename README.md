@@ -80,7 +80,7 @@ EasyMD 是一款桌面端 Markdown 知识库：一个本地文件夹就是一个
 ### 安装
 
 1. 确保系统有 WebView2 运行时（Windows 10/11 一般自带）。
-2. 前往 [Releases](https://github.com/FortC/Easy-MD/releases) 或 [个人主页作品集](https://www.clblog.online/works/) 下载最新 NSIS 安装包（`EasyMD_0.5.0_x64-setup.exe`，免管理员权限）或绿色版单文件 `EasyMD.exe`。
+2. 前往 [Releases](https://github.com/FortC/Easy-MD/releases) 或 [个人主页作品集](https://www.clblog.online/works/) 下载最新 NSIS 安装包（`EasyMD_0.5.1_x64-setup.exe`，免管理员权限）或绿色版单文件 `EasyMD.exe`（v0.5.1 起支持软件内 FastCDC 增量灰度热更新）。
 
 ### 使用
 
@@ -101,7 +101,7 @@ npm run tauri build  # 打包
 打包产物：
 
 - 独立绿色版：`src-tauri/target/release/EasyMD.exe`（单文件直接运行）
-- NSIS 安装包：`src-tauri/target/release/bundle/nsis/EasyMD_0.5.0_x64-setup.exe`（中文向导、免管理员安装）
+- NSIS 安装包：`src-tauri/target/release/bundle/nsis/EasyMD_0.5.1_x64-setup.exe`（中文向导、免管理员安装）
 
 ### 架构速览
 
@@ -195,7 +195,7 @@ Requires Node 18+ and Rust stable (MSVC toolchain).
 Build artifacts:
 
 - Portable exe: `src-tauri/target/release/EasyMD.exe` (single file, runs as-is)
-- NSIS installer: `src-tauri/target/release/bundle/nsis/EasyMD_0.5.0_x64-setup.exe`
+- NSIS installer: `src-tauri/target/release/bundle/nsis/EasyMD_0.5.1_x64-setup.exe`
 
 ### Architecture
 

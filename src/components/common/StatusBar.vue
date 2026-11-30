@@ -13,6 +13,15 @@
       </span>
       <span v-if="editor.saving" class="sb-item">{{ t("sb.saving") }}</span>
       <span v-else-if="editor.isDirty" class="sb-item">{{ t("sb.unsaved") }}</span>
+      <button
+        v-if="updater.hasUpdate && updater.result"
+        class="sb-item sb-btn sb-upd"
+        :title="t('upd.sbHint')"
+        @click="ui.openSettings('about')"
+      >
+        <Icon name="download" :size="11" />
+        {{ tf("upd.sbBadge", { v: updater.result.latest_version }) }}
+      </button>
     </div>
 
     <div class="sb-right">
@@ -153,6 +162,7 @@ import { useNotesIndexStore } from "../../stores/notesIndex";
 import { useSettingsStore } from "../../stores/settings";
 import { useUiStore } from "../../stores/ui";
 import { useSyncStore } from "../../stores/sync";
+import { useUpdaterStore } from "../../stores/updater";
 import { BUILD_ID, APP_VERSION } from "../../build";
 import { t, tf } from "../../i18n";
 
@@ -161,6 +171,7 @@ const indexStore = useNotesIndexStore();
 const settings = useSettingsStore();
 const ui = useUiStore();
 const sync = useSyncStore();
+const updater = useUpdaterStore();
 const backlinkCount = ref(0);
 const appVersion = ref(APP_VERSION);
 
@@ -307,6 +318,15 @@ onMounted(async () => {
 }
 .sb-sync {
   color: var(--text-accent);
+}
+.sb-upd {
+  color: var(--text-accent);
+  background: var(--interactive-accent-hover-alt);
+  font-weight: 600;
+}
+.sb-upd:hover {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 .sb-sync-err,
 .sb-save-err {

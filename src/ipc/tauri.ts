@@ -12,6 +12,10 @@ import type {
   ResolveResult,
   TagCount,
   TextFileMeta,
+  UpdateApplyResult,
+  UpdateCheckResult,
+  UpdateClientInfo,
+  UpdateProgressPayload,
   VaultChangedPayload,
   VaultEntry,
 } from "../types";
@@ -124,6 +128,15 @@ export const api = {
   /** 托盘菜单「退出」：前端落盘未保存内容后销毁窗口（Rust 侧 3 秒兜底强退） */
   onTrayQuit: (handler: () => void): Promise<UnlistenFn> =>
     listen("tray-quit", () => handler()),
+
+  // ---- 灰度增量更新 ----
+  getUpdateClientInfo: () => invoke<UpdateClientInfo>("get_update_client_info"),
+  checkAppUpdate: (channel?: string) =>
+    invoke<UpdateCheckResult>("check_app_update", { channel: channel ?? null }),
+  applyAppUpdate: (channel?: string) =>
+    invoke<UpdateApplyResult>("apply_app_update", { channel: channel ?? null }),
+  onUpdateProgress: (handler: (payload: UpdateProgressPayload) => void): Promise<UnlistenFn> =>
+    listen<UpdateProgressPayload>("update-progress", (e) => handler(e.payload)),
 
   // ---- 事件 ----
   onVaultChanged: (handler: (payload: VaultChangedPayload) => void): Promise<UnlistenFn> =>

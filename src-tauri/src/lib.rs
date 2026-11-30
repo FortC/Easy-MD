@@ -105,6 +105,9 @@ pub fn run() {
             commands::fsops::duplicate_file,
             commands::fsops::delete_files,
             commands::ai::ai_chat,
+            commands::updater::get_update_client_info,
+            commands::updater::check_app_update,
+            commands::updater::apply_app_update,
         ])
         .run(tauri::generate_context!())
         .expect("EasyMD 启动失败");

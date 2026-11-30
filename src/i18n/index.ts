@@ -688,6 +688,28 @@ const dict: Record<string, [string, string]> = {
   "co.important": ["重要", "Important"],
   "co.warning": ["警告", "Warning"],
   "co.caution": ["注意", "Caution"],
+
+  // ---- 灰度增量更新 ----
+  "upd.section": ["应用更新（灰度增量）", "App updates (incremental)"],
+  "upd.channel": ["更新通道", "Update channel"],
+  "upd.stable": ["稳定版", "Stable"],
+  "upd.beta": ["测试版", "Beta"],
+  "upd.autoCheck": ["启动时自动检查更新", "Auto-check on startup"],
+  "upd.cohort": ["匿名灰度分组 #{n}", "Gray cohort #{n}"],
+  "upd.checkBtn": ["检查更新", "Check for updates"],
+  "upd.checking": ["检查中…", "Checking…"],
+  "upd.upToDate": ["当前已是最新版本 v{v}", "Up to date (v{v})"],
+  "upd.grayPending": ["当前已是最新（v{v} 灰度放量 {p}% 中，本机分组 #{c} 暂未命中）", "Up to date (v{v} rolling out at {p}%, cohort #{c})"],
+  "upd.found": ["发现新版本 v{v}（{size}）", "New version v{v} available ({size})"],
+  "upd.applyBtn": ["立即增量更新并重启", "Update & restart"],
+  "upd.dlInstaller": ["下载完整安装包", "Download installer"],
+  "upd.phaseScanning": ["正在扫描本地文件复用分块…", "Scanning local chunks…"],
+  "upd.phaseDownloading": ["增量下载中… 已复用 {reused} · 已下载 {down}", "Downloading delta… reused {reused} · fetched {down}"],
+  "upd.phaseVerifying": ["正在校验完整文件 SHA-256…", "Verifying SHA-256…"],
+  "upd.phaseApplying": ["校验通过，正在原子替换并重启…", "Applying update & restarting…"],
+  "upd.sbBadge": ["发现新版 v{v}", "Update v{v}"],
+  "upd.sbHint": ["点击查看更新说明并一键增量更新", "Click to view release notes and update"],
+  "cmd.checkUpdate": ["检查应用更新", "Check for app updates"],
 };
 
 export const locale = ref<Lang>("zh");

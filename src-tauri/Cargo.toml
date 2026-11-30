@@ -1,6 +1,6 @@
 [package]
 name = "easymd"
-version = "0.5.0"
+version = "0.5.1"
 description = "EasyMD - 本地优先 Markdown 知识库"
 authors = ["Caoyuhao <1245507952@qq.com>"]
 edition = "2021"

@@ -1,6 +1,6 @@
 <template>
   <transition name="emd-fade">
-    <div v-if="ui.settingsOpen" class="emd-modal-bg" @click.self="ui.settingsOpen = false">
+    <div v-if="ui.settingsOpen" class="emd-modal-bg" @click.self="ui.settingsOpen = false; ui.settingsTab = 'general'">
     <div class="emd-modal st-modal">
       <div class="st-tabs">
         <button
@@ -257,7 +257,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import Icon from "../common/Icon.vue";
 import McpSettings from "./McpSettings.vue";
 import TemplatePane from "./TemplatePane.vue";
@@ -273,7 +273,13 @@ import { t, tf } from "../../i18n";
 const ui = useUiStore();
 const settings = useSettingsStore();
 const indexStore = useNotesIndexStore();
-const tab = ref("general");
+const tab = ref(ui.settingsTab || "general");
+watch(
+  () => ui.settingsTab,
+  (v) => {
+    if (v) tab.value = v;
+  },
+);
 const rebuilt = ref(false);
 const count = ref(0);
 const dailyTemplates = ref<TemplateFile[]>([]);

@@ -112,6 +112,7 @@ import { useUiStore } from "../../stores/ui";
 import { useEditorStore } from "../../stores/editor";
 import { useSettingsStore } from "../../stores/settings";
 import { useNotesIndexStore } from "../../stores/notesIndex";
+import { useUpdaterStore } from "../../stores/updater";
 import { openDailyNote } from "../../lib/actions";
 import { exportHtml, exportMarkdown, exportPdf } from "../../lib/export";
 import { t } from "../../i18n";
@@ -121,6 +122,7 @@ const ui = useUiStore();
 const editor = useEditorStore();
 const settings = useSettingsStore();
 const indexStore = useNotesIndexStore();
+const updater = useUpdaterStore();
 
 const query = ref("");
 const mode = ref<"file" | "content" | "command">("file");
@@ -195,7 +197,16 @@ const commands = computed<CmdItem[]>(() => [
   { id: "exp-pdf", label: t("cmd.expPdf"), icon: "download", run: () => exportPdf() },
   { id: "graph", label: t("cmd.graph"), icon: "share-2", shortcut: "Ctrl+G", run: () => { ui.view = "graph"; } },
   { id: "cal", label: t("cmd.calendar"), icon: "calendar-days", run: () => { ui.view = "calendar"; } },
-  { id: "settings", label: t("cmd.settings"), icon: "settings", shortcut: "Ctrl+,", run: () => { ui.settingsOpen = true; } },
+  { id: "settings", label: t("cmd.settings"), icon: "settings", shortcut: "Ctrl+,", run: () => ui.openSettings("general") },
+  {
+    id: "check-update",
+    label: t("cmd.checkUpdate"),
+    icon: "download",
+    run: () => {
+      ui.openSettings("about");
+      void updater.check(false);
+    },
+  },
   { id: "rebuild", label: t("cmd.rebuildIndex"), icon: "refresh-cw", run: () => void indexStore.rebuild() },
 ]);
 

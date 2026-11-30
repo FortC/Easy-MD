@@ -20,6 +20,7 @@ export const useUiStore = defineStore("ui", {
     /** 跳转到指定行弹窗 */
     gotoLineOpen: false,
     settingsOpen: false,
+    settingsTab: "general" as string,
     /** 新建笔记对话框 */
     newNoteOpen: false,
     newNoteFolder: null as string | null,
@@ -63,6 +64,10 @@ export const useUiStore = defineStore("ui", {
     openNewNote(folder: string | null = null) {
       this.newNoteFolder = folder;
       this.newNoteOpen = true;
+    },
+    openSettings(tab = "general") {
+      this.settingsTab = tab;
+      this.settingsOpen = true;
     },
     toggleLeftSidebar() {
       if (this.focusMode) this.focusMode = false;
